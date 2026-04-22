@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Interview Simulator</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body>
+    <!-- Main App -->
+    <div id="mainApp" class="main-app">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="logo-mark">
+                    <div class="logo-icon">
+                        <i class="fas fa-robot"></i>
+                    </div>
+                    <span class="logo-text">InterviewAI</span>
+                </div>
+                <button class="sidebar-toggle" id="sidebarToggle">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+            </div>
+
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <span class="nav-label">MAIN</span>
+                    <a href="#" class="nav-item active" id="navHome">
+                        <i class="fas fa-home"></i>
+                        <span>Home</span>
+                    </a>
+                    <a href="#" class="nav-item" id="navDashboard">
+                        <i class="fas fa-th-large"></i>
+                        <span>Dashboard</span>
+                    </a>
+                    <a href="#" class="nav-item" id="navInterview">
+                        <i class="fas fa-microphone"></i>
+                        <span>Interview</span>
+                    </a>
+                </div>
+
+                <div class="nav-section">
+                    <span class="nav-label">ANALYTICS</span>
+                    <a href="#" class="nav-item">
+                        <i class="fas fa-chart-line"></i>
+                        <span>Performance</span>
+                    </a>
+                    <a href="#" class="nav-item">
+                        <i class="fas fa-history"></i>
+                        <span>History</span>
+                    </a>
+                    <a href="#" class="nav-item">
+                        <i class="fas fa-trophy"></i>
+                        <span>Achievements</span>
+                    </a>
+                </div>
+
+                <div class="nav-section">
+                    <span class="nav-label">SETTINGS</span>
+                    <a href="#" class="nav-item">
+                        <i class="fas fa-cog"></i>
+                        <span>Settings</span>
+                    </a>
+                    <a href="#" class="nav-item">
+                        <i class="fas fa-question-circle"></i>
+                        <span>Help</span>
+                    </a>
+                </div>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-profile">
+                    <div class="user-avatar" id="userAvatarSidebar">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <div class="user-info">
+                        <span class="user-name" id="userNameSidebar">Guest User</span>
+                        <span class="user-role">Free Plan</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Mobile Overlay -->
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Top Bar -->
+            <header class="top-bar">
+                <div class="top-bar-left">
+                    <button class="mobile-menu-btn" id="mobileMenuBtn">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                    <div class="page-info">
+                        <h1 class="page-title gradient-text">AI Interview Simulator</h1>
+                        <p class="page-subtitle">Upload your resume and ace your next interview</p>
+                    </div>
+                </div>
+                <div class="top-bar-right">
+                    <button class="btn-icon" title="Notifications">
+                        <i class="fas fa-bell"></i>
+                        <span class="notification-badge">3</span>
+                    </button>
+                    <button class="btn-outline-primary" id="historyBtn">
+                        <i class="fas fa-history"></i>
+                        <span>History</span>
+                    </button>
+                    <button class="btn-primary" id="analyticsBtn">
+                        <i class="fas fa-chart-bar"></i>
+                        <span>Analytics</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Content Area -->
+            <div class="content-area">
+                <!-- Step Indicator -->
+                <div class="step-indicator">
+                    <div class="step active" data-step="1">
+                        <div class="step-circle">
+                            <span>1</span>
+                            <i class="fas fa-check"></i>
+                        </div>
+                        <span class="step-label">Upload Resume</span>
+                    </div>
+                    <div class="step-line"></div>
+                    <div class="step" data-step="2">
+                        <div class="step-circle">
+                            <span>2</span>
+                            <i class="fas fa-check"></i>
+                        </div>
+                        <span class="step-label">Configure</span>
+                    </div>
+                    <div class="step-line"></div>
+                    <div class="step" data-step="3">
+                        <div class="step-circle">
+                            <span>3</span>
+                            <i class="fas fa-check"></i>
+                        </div>
+                        <span class="step-label">Interview</span>
+                    </div>
+                    <div class="step-line"></div>
+                    <div class="step" data-step="4">
+                        <div class="step-circle">
+                            <span>4</span>
+                            <i class="fas fa-check"></i>
+                        </div>
+                        <span class="step-label">Results</span>
+                    </div>
+                </div>
+
+                <!-- Step 1: Resume Upload -->
+                <section class="step-content active" id="step1Content">
+                    <div class="upload-section">
+                        <div class="upload-card glass-card">
+                            <div class="upload-area" id="uploadArea">
+                                <div class="upload-icon bounce-animation">
+                                    <i class="fas fa-cloud-upload-alt"></i>
+                                </div>
+                                <h2>Upload Your Resume</h2>
+                                <p>Drag & drop your resume here or click to browse</p>
+                                <p class="upload-formats">Supports PDF, DOCX, TXT (Max 10MB)</p>
+                                <input type="file" id="resumeInput" accept=".pdf,.docx,.doc,.txt" hidden>
+                                <button class="btn-primary btn-lg" id="browseBtn" onclick="document.getElementById('resumeInput').click();">
+                                    <i class="fas fa-folder-open"></i>
+                                    Browse Files
+                                </button>
+                            </div>
+
+                            <!-- Upload Progress -->
+                            <div class="upload-progress hidden" id="uploadProgress">
+                                <div class="file-info">
+                                    <div class="file-icon">
+                                        <i class="fas fa-file-pdf"></i>
+                                    </div>
+                                    <div class="file-details">
+                                        <span class="file-name" id="fileName">resume.pdf</span>
+                                        <span class="file-size" id="fileSize">2.4 MB</span>
+                                    </div>
+                                    <button class="btn-icon-sm" id="removeFile">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </div>
+                                <div class="progress-bar">
+                                    <div class="progress-fill" id="progressFill"></div>
+                                </div>
+                                <span class="progress-text" id="progressText">Uploading... 0%</span>
+                            </div>
+
+                            <!-- Full CV Resume Preview -->
+                            <div class="resume-preview hidden" id="resumePreview">
+                                <div class="preview-header">
+                                    <h3><i class="fas fa-check-circle text-success"></i> Resume Parsed Successfully</h3>
+                                    <button class="btn-text" id="editResume">
+                                        <i class="fas fa-edit"></i> Edit
+                                    </button>
+                                </div>
+                                
+                                <!-- CV Format Display -->
+                                <div class="cv-full-format">
+                                    <!-- Header/Contact Section -->
+                                    <div class="cv-header">
+                                        <h1 class="cv-name" id="cvName">-</h1>
+                                        <div class="cv-contact-line" id="cvContactLine">-</div>
+                                    </div>
+
+                                    <!-- Skills Section -->
+                                    <div class="cv-section" id="cvSkillsSection">
+                                        <h2 class="cv-section-title">SKILLS</h2>
+                                        <div id="cvSkillsContent">-</div>
+                                    </div>
+
+                                    <!-- Work Experience Section -->
+                                    <div class="cv-section" id="cvExperienceSection">
+                                        <h2 class="cv-section-title">WORK EXPERIENCE</h2>
+                                        <div id="cvExperienceContent">-</div>
+                                    </div>
+
+                                    <!-- Projects Section -->
+                                    <div class="cv-section" id="cvProjectsSection">
+                                        <h2 class="cv-section-title">PROJECTS</h2>
+                                        <div id="cvProjectsContent">-</div>
+                                    </div>
+
+                                    <!-- Training Section -->
+                                    <div class="cv-section" id="cvTrainingSection">
+                                        <h2 class="cv-section-title">TRAINING</h2>
+                                        <div id="cvTrainingContent">-</div>
+                                    </div>
+
+                                    <!-- Certificates Section -->
+                                    <div class="cv-section" id="cvCertificatesSection">
+                                        <h2 class="cv-section-title">CERTIFICATES</h2>
+                                        <div id="cvCertificatesContent">-</div>
+                                    </div>
+
+                                    <!-- Education Section -->
+                                    <div class="cv-section" id="cvEducationSection">
+                                        <h2 class="cv-section-title">EDUCATION</h2>
+                                        <div id="cvEducationContent">-</div>
+                                    </div>
+                                </div>
+
+                                <button class="btn-primary btn-lg btn-full" id="continueToConfig">
+                                    Continue to Configuration
+                                    <i class="fas fa-arrow-right"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Or Paste Resume -->
+                        <div class="divider-or">
+                            <span>OR</span>
+                        </div>
+
+                        <div class="paste-section glass-card">
+                            <h3><i class="fas fa-paste"></i> Paste Your Resume</h3>
+                            <textarea id="resumeText" placeholder="Paste your resume content here..." rows="8"></textarea>
+                            <button class="btn-primary" id="parseTextBtn">
+                                <i class="fas fa-magic"></i>
+                                Parse Resume
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Step 2: Configuration (Dashboard) -->
+                <section class="step-content" id="step2Content">
+                    <!-- Quick Start -->
+                    <div class="section-header">
+                        <div>
+                            <h2>Quick Start</h2>
+                            <p>Choose a preset to begin</p>
+                        </div>
+                    </div>
+
+                    <div class="quick-start-grid">
+                        <div class="quick-card" data-type="quick">
+                            <div class="quick-icon" style="background: #E8FFF3;">
+                                <i class="fas fa-bolt" style="color: #10B981;"></i>
+                            </div>
+                            <h3>Quick Practice</h3>
+                            <p>Warm up with a few questions</p>
+                            <div class="quick-footer">
+                                <span><i class="far fa-clock"></i> 5 min</span>
+                                <i class="fas fa-arrow-right"></i>
+                            </div>
+                        </div>
+
+                        <div class="quick-card popular" data-type="behavioral">
+                            <div class="popular-badge">Popular</div>
+                            <div class="quick-icon" style="background: #E8FFF3;">
+                                <i class="fas fa-users" style="color: #10B981;"></i>
+                            </div>
+                            <h3>Behavioral</h3>
+                            <p>STAR method questions</p>
+                            <div class="quick-footer">
+                                <span><i class="far fa-clock"></i> 15 min</span>
+                                <i class="fas fa-arrow-right"></i>
+                            </div>
+                        </div>
+
+                        <div class="quick-card" data-type="technical">
+                            <div class="quick-icon" style="background: #E8FFF3;">
+                                <i class="fas fa-code" style="color: #10B981;"></i>
+                            </div>
+                            <h3>Technical Deep Dive</h3>
+                            <p>System design & coding</p>
+                            <div class="quick-footer">
+                                <span><i class="far fa-clock"></i> 20 min</span>
+                                <i class="fas fa-arrow-right"></i>
+                            </div>
+                        </div>
+
+                        <div class="quick-card" data-type="full">
+                            <div class="quick-icon" style="background: #E8FFF3;">
+                                <i class="fas fa-star" style="color: #10B981;"></i>
+                            </div>
+                            <h3>Full Mock Interview</h3>
+                            <p>Complete interview experience</p>
+                            <div class="quick-footer">
+                                <span><i class="far fa-clock"></i> 30 min</span>
+                                <i class="fas fa-arrow-right"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Custom Interview Config -->
+                    <div class="config-card glass-card">
+                        <div class="config-header">
+                            <h2>Custom Interview</h2>
+                            <p>Or configure your own</p>
+                        </div>
+
+                        <!-- Target Position -->
+                        <div class="config-section">
+                            <h3><i class="fas fa-building"></i> TARGET POSITION</h3>
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label>Job Title *</label>
+                                    <input type="text" id="jobTitle" placeholder="e.g., Software Engineer" class="form-input">
+                                </div>
+                                <div class="form-group">
+                                    <label>Experience Level</label>
+                                    <select id="expLevel" class="form-select">
+                                        <option value="entry">Entry-Level</option>
+                                        <option value="mid" selected>Mid-Level</option>
+                                        <option value="senior">Senior</option>
+                                        <option value="lead">Lead / Principal</option>
+                                        <option value="manager">Manager</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Job Description (optional)</label>
+                                <textarea id="jobDesc" placeholder="Paste key requirements from the job posting..." class="form-textarea" rows="4"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Session Configuration -->
+                        <div class="config-section">
+                            <h3><i class="fas fa-sliders-h"></i> SESSION CONFIGURATION</h3>
+                            <div class="form-grid form-grid-3">
+                                <div class="form-group">
+                                    <label><i class="fas fa-globe"></i> Language</label>
+                                    <select id="language" class="form-select">
+                                        <option value="en">🇺🇸 English</option>
+                                        <option value="hi">🇮🇳 Hindi</option>
+                                        <option value="hinglish">🇮🇳 Hinglish</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label><i class="fas fa-volume-up"></i> Interviewer Voice</label>
+                                    <div class="voice-selector">
+                                        <button class="voice-option active" data-voice="kore">
+                                            <span class="voice-name">Kore</span>
+                                            <span class="voice-desc">Balanced</span>
+                                        </button>
+                                        <button class="voice-option" data-voice="puck">
+                                            <span class="voice-name">Puck</span>
+                                            <span class="voice-desc">Energetic</span>
+                                        </button>
+                                        <button class="voice-option" data-voice="charon">
+                                            <span class="voice-name">Charon</span>
+                                            <span class="voice-desc">Deep</span>
+                                        </button>
+                                        <button class="voice-option" data-voice="fenrir">
+                                            <span class="voice-name">Fenrir</span>
+                                            <span class="voice-desc">Strong</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label>Tone</label>
+                                    <select id="tone" class="form-select">
+                                        <option value="professional" selected>Professional</option>
+                                        <option value="friendly">Friendly</option>
+                                        <option value="strict">Strict</option>
+                                        <option value="casual">Casual</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Difficulty & Duration -->
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label>Difficulty Level</label>
+                                    <div class="difficulty-selector">
+                                        <button class="diff-option" data-diff="easy">
+                                            <i class="fas fa-seedling"></i> Easy
+                                        </button>
+                                        <button class="diff-option active" data-diff="medium">
+                                            <i class="fas fa-fire"></i> Medium
+                                        </button>
+                                        <button class="diff-option" data-diff="hard">
+                                            <i class="fas fa-skull"></i> Hard
+                                        </button>
+                                        <button class="diff-option" data-diff="expert">
+                                            <i class="fas fa-crown"></i> Expert
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label>Duration</label>
+                                    <div class="duration-slider">
+                                        <input type="range" id="duration" min="5" max="60" value="20" step="5">
+                                        <div class="duration-labels">
+                                            <span>5 min</span>
+                                            <span class="duration-value" id="durationValue">20 min</span>
+                                            <span>60 min</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Focus Areas -->
+                            <div class="form-group">
+                                <label>Focus Areas</label>
+                                <div class="focus-chips" id="focusChips">
+                                    <!-- Dynamically populated from resume -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Interview Settings -->
+                        <div class="config-section">
+                            <h3><i class="fas fa-cog"></i> INTERVIEW SETTINGS</h3>
+                            <div class="toggle-group">
+                                <div class="toggle-item">
+                                    <div>
+                                        <span class="toggle-label">Follow-up Questions</span>
+                                        <span class="toggle-desc">AI asks deeper follow-ups based on your answers</span>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="followUp" checked>
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                                <div class="toggle-item">
+                                    <div>
+                                        <span class="toggle-label">Real-time Feedback</span>
+                                        <span class="toggle-desc">Get hints and feedback during the interview</span>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="realTimeFeedback">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                                <div class="toggle-item">
+                                    <div>
+                                        <span class="toggle-label">Voice Mode</span>
+                                        <span class="toggle-desc">Speak your answers instead of typing</span>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="voiceMode" checked>
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                                <div class="toggle-item">
+                                    <div>
+                                        <span class="toggle-label">Camera (Video Recording)</span>
+                                        <span class="toggle-desc">Record yourself for body language analysis</span>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="cameraMode">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button class="btn-primary btn-lg btn-full start-interview-btn" id="startInterviewBtn">
+                            <i class="fas fa-play"></i>
+                            Start Interview
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Step 3: Interview Room -->
+                <section class="step-content" id="step3Content">
+                    <div class="interview-room">
+                        <!-- Interview Header -->
+                        <div class="interview-header">
+                            <div class="interview-timer">
+                                <i class="fas fa-clock"></i>
+                                <span id="interviewTimer">00:00</span>
+                            </div>
+                            <div class="interview-progress-bar">
+                                <div class="interview-progress-fill" id="interviewProgressFill"></div>
+                            </div>
+                            <div class="question-counter">
+                                Question <span id="currentQ">1</span>/<span id="totalQ">10</span>
+                            </div>
+                            <div class="recording-badge" id="recordingBadge" style="display: none;">
+                                <i class="fas fa-circle" style="color: #ff4444;"></i> Recording
+                            </div>
+                            <button class="btn-danger-outline btn-sm" id="endInterviewBtn">
+                                <i class="fas fa-stop"></i> End
+                            </button>
+                        </div>
+
+                        <!-- Main Content: Chat + Camera Side by Side -->
+                        <div class="interview-content">
+                            <!-- Chat Area (Left) -->
+                            <div class="chat-area" id="chatArea">
+                                <!-- Messages will be dynamically added -->
+                                <div class="chat-welcome">
+                                    <div class="interviewer-avatar">
+                                        <i class="fas fa-robot"></i>
+                                    </div>
+                                    <p>Interview is loading...</p>
+                                </div>
+                            </div>
+
+                            <!-- Camera Feed (Right Side) -->
+                            <div class="camera-feed-container hidden" id="cameraFeedContainer">
+                                <video autoplay muted playsinline id="cameraFeed" class="camera-feed"></video>
+                                <canvas id="cameraCanvas" class="hidden"></canvas>
+                                <div class="camera-status">
+                                    <i class="fas fa-video"></i> You
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Input Area -->
+                        <div class="input-area">
+                            <!-- Voice Visualizer -->
+                            <div class="voice-visualizer hidden" id="voiceVisualizer">
+                                <div class="voice-waves">
+                                    <div class="wave"></div>
+                                    <div class="wave"></div>
+                                    <div class="wave"></div>
+                                    <div class="wave"></div>
+                                    <div class="wave"></div>
+                                    <div class="wave"></div>
+                                    <div class="wave"></div>
+                                </div>
+                                <span class="voice-status" id="voiceStatus">Listening...</span>
+                            </div>
+
+                            <div class="input-controls">
+                                <div class="text-input-wrapper">
+                                    <textarea id="answerInput" placeholder="Type your answer here..." rows="2"></textarea>
+                                </div>
+                                <div class="input-actions">
+                                    <button class="btn-mic" id="micBtn" title="Voice Input">
+                                        <i class="fas fa-microphone"></i>
+                                    </button>
+                                    <button class="btn-send" id="sendBtn" title="Send Answer">
+                                        <i class="fas fa-paper-plane"></i>
+                                    </button>
+                                    <button class="btn-skip" id="skipBtn" title="Skip Question">
+                                        <i class="fas fa-forward"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Quick Actions -->
+                            <div class="quick-actions">
+                                <button class="quick-action-btn" id="hintBtn">
+                                    <i class="fas fa-lightbulb"></i> Hint
+                                </button>
+                                <button class="quick-action-btn" id="repeatBtn">
+                                    <i class="fas fa-redo"></i> Repeat Question
+                                </button>
+                                <button class="quick-action-btn" id="thinkBtn">
+                                    <i class="fas fa-brain"></i> Need Time (30s)
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Step 4: Results -->
+                <section class="step-content" id="step4Content">
+                    <div class="results-page">
+                        <!-- Overall Score -->
+                        <div class="score-hero glass-card">
+                            <div class="score-circle-container">
+                                <svg class="score-ring" viewBox="0 0 200 200">
+                                    <circle cx="100" cy="100" r="85" class="score-ring-bg"/>
+                                    <circle cx="100" cy="100" r="85" class="score-ring-fill" id="scoreRingFill"/>
+                                </svg>
+                                <div class="score-text">
+                                    <span class="score-number" id="overallScore">0</span>
+                                    <span class="score-label">Overall</span>
+                                </div>
+                            </div>
+                            <div class="score-details">
+                                <h2 id="scoreMessage">Great Performance!</h2>
+                                <p id="scoreDesc">You demonstrated strong technical knowledge and communication skills.</p>
+                                <div class="score-badges" id="scoreBadges">
+                                    <!-- Dynamically added -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Detailed Scores -->
+                        <div class="scores-grid">
+                            <div class="score-card glass-card">
+                                <div class="score-card-icon" style="background: #DBEAFE;">
+                                    <i class="fas fa-comments" style="color: #3B82F6;"></i>
+                                </div>
+                                <h4>Communication</h4>
+                                <div class="score-bar-container">
+                                    <div class="score-bar-fill" data-score="0" id="commScore"></div>
+                                </div>
+                                <span class="score-value" id="commScoreVal">0/100</span>
+                            </div>
+
+                            <div class="score-card glass-card">
+                                <div class="score-card-icon" style="background: #FEE2E2;">
+                                    <i class="fas fa-laptop-code" style="color: #EF4444;"></i>
+                                </div>
+                                <h4>Technical</h4>
+                                <div class="score-bar-container">
+                                    <div class="score-bar-fill" data-score="0" id="techScore"></div>
+                                </div>
+                                <span class="score-value" id="techScoreVal">0/100</span>
+                            </div>
+
+                            <div class="score-card glass-card">
+                                <div class="score-card-icon" style="background: #FEF3C7;">
+                                    <i class="fas fa-brain" style="color: #F59E0B;"></i>
+                                </div>
+                                <h4>Problem Solving</h4>
+                                <div class="score-bar-container">
+                                    <div class="score-bar-fill" data-score="0" id="psScore"></div>
+                                </div>
+                                <span class="score-value" id="psScoreVal">0/100</span>
+                            </div>
+
+                            <div class="score-card glass-card">
+                                <div class="score-card-icon" style="background: #D1FAE5;">
+                                    <i class="fas fa-handshake" style="color: #10B981;"></i>
+                                </div>
+                                <h4>Confidence</h4>
+                                <div class="score-bar-container">
+                                    <div class="score-bar-fill" data-score="0" id="confScore"></div>
+                                </div>
+                                <span class="score-value" id="confScoreVal">0/100</span>
+                            </div>
+                        </div>
+
+                        <!-- Question-wise Review -->
+                        <div class="review-section glass-card">
+                            <h3><i class="fas fa-clipboard-list"></i> Question-wise Review</h3>
+                            <div class="review-list" id="reviewList">
+                                <!-- Dynamically populated -->
+                            </div>
+                        </div>
+
+                        <!-- Improvement Tips -->
+                        <div class="tips-section glass-card">
+                            <h3><i class="fas fa-lightbulb"></i> Improvement Tips</h3>
+                            <div class="tips-list" id="tipsList">
+                                <!-- Dynamically populated -->
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="result-actions">
+                            <button class="btn-primary btn-lg" id="retryBtn">
+                                <i class="fas fa-redo"></i> Retry Interview
+                            </button>
+                            <button class="btn-outline-primary btn-lg" id="newInterviewBtn">
+                                <i class="fas fa-plus"></i> New Interview
+                            </button>
+                            <button class="btn-outline-primary btn-lg" id="downloadReport">
+                                <i class="fas fa-download"></i> Download Report
+                            </button>
+                            <button class="btn-outline-primary btn-lg" id="shareResult">
+                                <i class="fas fa-share-alt"></i> Share
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <!-- History Modal -->
+    <div class="modal" id="historyModal">
+        <div class="modal-overlay"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-history"></i> Interview History</h2>
+                <button class="modal-close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="history-list" id="historyList">
+                    <div class="empty-state">
+                        <i class="fas fa-inbox"></i>
+                        <p>No interview history yet</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Analytics Modal -->
+    <div class="modal" id="analyticsModal">
+        <div class="modal-overlay"></div>
+        <div class="modal-content modal-lg">
+            <div class="modal-header">
+                <h2><i class="fas fa-chart-bar"></i> Analytics</h2>
+                <button class="modal-close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="analytics-grid">
+                    <div class="analytics-card">
+                        <h4>Total Interviews</h4>
+                        <span class="analytics-number" id="totalInterviews">0</span>
+                    </div>
+                    <div class="analytics-card">
+                        <h4>Average Score</h4>
+                        <span class="analytics-number" id="avgScore">0%</span>
+                    </div>
+                    <div class="analytics-card">
+                        <h4>Practice Time</h4>
+                        <span class="analytics-number" id="practiceTime">0 hrs</span>
+                    </div>
+                    <div class="analytics-card">
+                        <h4>Improvement</h4>
+                        <span class="analytics-number text-success" id="improvement">+0%</span>
+                    </div>
+                </div>
+                <div class="analytics-chart" id="analyticsChart">
+                    <!-- Simple bar chart -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Thinking/Loading Overlay -->
+    <div class="thinking-overlay hidden" id="thinkingOverlay">
+        <div class="thinking-content">
+            <div class="thinking-animation">
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+            </div>
+            <p id="thinkingText">AI is thinking...</p>
+        </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

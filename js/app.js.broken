@@ -1,0 +1,2409 @@
+/* ========================================
+   AI INTERVIEW SIMULATOR - MAIN APP JS
+   ======================================== */
+
+// ==========================================
+// CONFIG & STATE
+// ==========================================
+const APP_STATE = {
+    currentStep: 1,
+    resumeData: null,
+    interviewConfig: {
+        type: 'full',
+        jobTitle: '',
+        expLevel: 'mid',
+        jobDesc: '',
+        language: 'en',
+        voice: 'kore',
+        tone: 'professional',
+        difficulty: 'medium',
+        duration: 20,
+        focusAreas: [],
+        followUp: true,
+        realTimeFeedback: false,
+        voiceMode: true,
+        cameraMode: false
+    },
+    interview: {
+        isActive: false,
+        questions: [],
+        currentQuestionIndex: 0,
+        answers: [],
+        startTime: null,
+        timerInterval: null,
+        conversationHistory: []
+    },
+    results: null,
+    history: JSON.parse(localStorage.getItem('interviewHistory') || '[]')
+};
+
+// Backend API URL
+const API_BASE_URL = 'http://localhost:8000/api';
+
+// ==========================================
+// INITIALIZATION
+// ==========================================
+document.addEventListener('DOMContentLoaded', () => {
+    initSplashScreen();
+    initSidebar();
+    initUpload();
+    initConfiguration();
+    initInterview();
+    initResults();
+    initModals();
+    initTooltips();
+});
+
+// ==========================================
+// SPLASH SCREEN
+// ==========================================
+function initSplashScreen() {
+    const splash = document.getElementById('splashScreen');
+    const mainApp = document.getElementById('mainApp');
+
+    setTimeout(() => {
+        splash.classList.add('hidden');
+        mainApp.classList.remove('hidden');
+        mainApp.style.opacity = '0';
+        requestAnimationFrame(() => {
+            mainApp.style.transition = 'opacity 0.5s ease';
+            mainApp.style.opacity = '1';
+        });
+    }, 1000);
+}
+
+// ==========================================
+// SIDEBAR
+// ==========================================
+function initSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const toggle = document.getElementById('sidebarToggle');
+    const mobileBtn = document.getElementById('mobileMenuBtn');
+    const overlay = document.getElementById('sidebarOverlay');
+
+    // Desktop toggle
+    toggle.addEventListener('click', () => {
+        sidebar.classList.toggle('collapsed');
+    });
+
+    // Mobile toggle
+    mobileBtn.addEventListener('click', () => {
+        sidebar.classList.add('mobile-open');
+        overlay.classList.add('active');
+    });
+
+    // Close on overlay click
+    overlay.addEventListener('click', () => {
+        sidebar.classList.remove('mobile-open');
+        overlay.classList.remove('active');
+    });
+
+    // Nav items click handler
+    document.querySelectorAll('.nav-item').forEach(item => {
+        item.addEventListener('click', function(e) {
+            const href = this.getAttribute('href');
+            const id = this.getAttribute('id');
+
+            // If it's a real page link (dashboard.html etc), let it navigate
+            if (href && href !== '#' && href !== 'index.html') {
+                return; // normal navigation hone do
+            }
+
+            e.preventDefault();
+
+            // Remove active from all nav items
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            this.classList.add('active');
+
+            // Close mobile sidebar
+            if (window.innerWidth <= 768) {
+                sidebar.classList.remove('mobile-open');
+                overlay.classList.remove('active');
+            }
+
+            // === NAVIGATION LOGIC ===
+
+            // Home - go to step 1 (Upload Resume)
+            if (href === 'index.html' || this.querySelector('span')?.textContent === 'Home') {
+                goToStep(1);
+                return;
+            }
+
+            // Interview - go to step 3 if interview active, else step 2
+            if (id === 'navInterview' || this.querySelector('span')?.textContent === 'Interview') {
+                if (APP_STATE.interview.isActive) {
+                    goToStep(3);
+                } else if (APP_STATE.resumeData) {
+                    goToStep(2);
+                } else {
+                    showToast('Please upload your resume first', 'warning');
+                    goToStep(1);
+                }
+                return;
+            }
+
+            // Handle by text content
+            const text = this.querySelector('span')?.textContent?.trim();
+
+            switch(text) {
+                case 'Dashboard':
+                    if (APP_STATE.resumeData) {
+                        goToStep(2);
+                    } else {
+                        showToast('Please upload your resume first', 'warning');
+                        goToStep(1);
+                    }
+                    break;
+
+                case 'Performance':
+                    openModal('analyticsModal');
+                    renderAnalytics();
+                    break;
+
+                case 'History':
+                    openModal('historyModal');
+                    renderHistory();
+                    break;
+
+                case 'Achievements':
+                    if (APP_STATE.results) {
+                        goToStep(4);
+                    } else {
+                        showToast('Complete an interview to see achievements', 'info');
+                    }
+                    break;
+
+                case 'Settings':
+                    showToast('Settings coming soon!', 'info');
+                    break;
+
+                case 'Help':
+                    showToast('Help & documentation coming soon!', 'info');
+                    break;
+
+                default:
+                    break;
+            }
+        });
+    });
+}
+
+// ==========================================
+// STEP MANAGEMENT
+// ==========================================
+function goToStep(stepNum) {
+    if (stepNum < 1 || stepNum > 4) return;
+
+    APP_STATE.currentStep = stepNum;
+
+    // Update step indicators
+    document.querySelectorAll('.step').forEach((step, index) => {
+        const sNum = index + 1;
+        step.classList.remove('active', 'completed');
+        if (sNum < stepNum) step.classList.add('completed');
+        if (sNum === stepNum) step.classList.add('active');
+    });
+
+    // Update step lines
+    document.querySelectorAll('.step-line').forEach((line, index) => {
+        line.classList.toggle('active', index < stepNum - 1);
+    });
+
+    // Show correct content
+    document.querySelectorAll('.step-content').forEach(content => {
+        content.classList.remove('active');
+    });
+    document.getElementById(`step${stepNum}Content`).classList.add('active');
+
+    // Stop timer if leaving interview step
+    if (stepNum !== 3 && APP_STATE.interview.timerInterval) {
+        // Don't stop if interview is active, just navigating
+        // But if going to results or home, stop
+        if (stepNum === 4 || stepNum === 1) {
+            stopTimer();
+        }
+    }
+
+    // Update sidebar active state
+    updateSidebarActive(stepNum);
+
+    // Scroll to top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function updateSidebarActive(stepNum) {
+    // Remove active from all nav items
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+
+    // Map step to nav item
+    let targetText = '';
+    switch(stepNum) {
+        case 1: targetText = 'Home'; break;
+        case 2: targetText = 'Dashboard'; break;
+        case 3: targetText = 'Interview'; break;
+        case 4: targetText = 'Achievements'; break;
+    }
+
+    // Find and activate matching nav item
+    document.querySelectorAll('.nav-item').forEach(item => {
+        const text = item.querySelector('span')?.textContent?.trim();
+        if (text === targetText) {
+            item.classList.add('active');
+        }
+    });
+}
+
+// Step click handler
+document.querySelectorAll('.step').forEach(step => {
+    step.addEventListener('click', function() {
+        const stepNum = parseInt(this.dataset.step);
+        if (stepNum <= APP_STATE.currentStep) {
+            goToStep(stepNum);
+        }
+    });
+});
+
+// ==========================================
+// FILE UPLOAD & RESUME PARSING
+// ==========================================
+function initUpload() {
+    const uploadArea = document.getElementById('uploadArea');
+    const resumeInput = document.getElementById('resumeInput');
+    const browseBtn = document.getElementById('browseBtn');
+    const uploadProgress = document.getElementById('uploadProgress');
+    const resumePreview = document.getElementById('resumePreview');
+    const removeFileBtn = document.getElementById('removeFile');
+    const continueBtn = document.getElementById('continueToConfig');
+    const parseTextBtn = document.getElementById('parseTextBtn');
+
+    // Browse button
+    browseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resumeInput.click();
+    });
+
+    // Upload area click
+    uploadArea.addEventListener('click', () => {
+        resumeInput.click();
+    });
+
+    // Drag & Drop
+    uploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadArea.classList.add('drag-over');
+    });
+
+    uploadArea.addEventListener('dragleave', () => {
+        uploadArea.classList.remove('drag-over');
+    });
+
+    uploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadArea.classList.remove('drag-over');
+        const file = e.dataTransfer.files[0];
+        if (file) handleFileUpload(file);
+    });
+
+    // File input change
+    resumeInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) handleFileUpload(file);
+    });
+
+    // Remove file
+    removeFileBtn.addEventListener('click', () => {
+        resetUpload();
+    });
+
+    // Continue to config
+    continueBtn.addEventListener('click', () => {
+        goToStep(2);
+        populateConfigFromResume();
+    });
+
+    // Parse text button
+    parseTextBtn.addEventListener('click', () => {
+        const text = document.getElementById('resumeText').value.trim();
+        if (!text) {
+            showToast('Please paste your resume content first', 'warning');
+            return;
+        }
+        parseResumeText(text);
+    });
+}
+
+async function handleFileUpload(file) {
+    const allowedTypes = [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'text/plain'
+    ];
+
+    if (!allowedTypes.includes(file.type) && !file.name.match(/\.(pdf|docx?|txt)$/i)) {
+        showToast('Please upload a PDF, DOCX, or TXT file', 'error');
+        return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+        showToast('File size should be less than 10MB', 'error');
+        return;
+    }
+
+    // Show progress
+    const uploadArea = document.getElementById('uploadArea');
+    const uploadProgress = document.getElementById('uploadProgress');
+
+    uploadArea.classList.add('hidden');
+    uploadProgress.classList.remove('hidden');
+
+    document.getElementById('fileName').textContent = file.name;
+    document.getElementById('fileSize').textContent = formatFileSize(file.size);
+
+    // Set file icon
+    const fileIcon = uploadProgress.querySelector('.file-icon i');
+    if (file.name.endsWith('.pdf')) {
+        fileIcon.className = 'fas fa-file-pdf';
+        fileIcon.parentElement.style.background = '#FEE2E2';
+        fileIcon.style.color = '#EF4444';
+    } else if (file.name.match(/\.docx?$/)) {
+        fileIcon.className = 'fas fa-file-word';
+        fileIcon.parentElement.style.background = '#DBEAFE';
+        fileIcon.style.color = '#3B82F6';
+    } else {
+        fileIcon.className = 'fas fa-file-alt';
+        fileIcon.parentElement.style.background = '#E2E8F0';
+        fileIcon.style.color = '#64748B';
+    }
+
+    // Animate progress
+    await simulateProgress();
+
+    // Send file to backend
+    showThinking('Analyzing your resume with AI...');
+
+    try {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const response = await fetch(`${API_BASE_URL}/parse-resume`, {
+            method: 'POST',
+            body: formData
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            APP_STATE.resumeData = result.data;
+            displayParsedResume(result.data);
+            showToast('Resume parsed successfully!', 'success');
+        } else {
+            throw new Error(result.detail || 'Failed to parse resume');
+        }
+    } catch (err) {
+        console.error('Upload error:', err);
+        showToast('Error parsing resume. Trying local extraction...', 'warning');
+
+        // Fallback: try local extraction
+        try {
+            let text = '';
+            if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
+                text = await extractPDFText(file);
+            } else if (file.type === 'text/plain' || file.name.endsWith('.txt')) {
+                text = await file.text();
+            } else {
+                text = await file.text().catch(() => '');
+            }
+
+            if (text && text.trim().length > 50) {
+                const parsedData = basicResumeParse(text);
+                parsedData.rawText = text;
+                APP_STATE.resumeData = parsedData;
+                displayParsedResume(parsedData);
+                showToast('Resume parsed with basic analysis', 'info');
+            } else {
+                showToast('Could not extract text. Please paste your resume.', 'error');
+                resetUpload();
+            }
+        } catch (fallbackErr) {
+            showToast('Failed to parse resume. Please paste your resume text.', 'error');
+            resetUpload();
+        }
+    }
+
+    hideThinking();
+}
+
+async function extractPDFText(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+            try {
+                const typedArray = new Uint8Array(e.target.result);
+                const pdf = await pdfjsLib.getDocument(typedArray).promise;
+                let text = '';
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const content = await page.getTextContent();
+                    text += content.items.map(item => item.str).join(' ') + '\n';
+                }
+                resolve(text);
+            } catch (err) {
+                reject(err);
+            }
+        };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+    });
+}
+
+async function readDocxAsText(file) {
+    // Basic text extraction - for full DOCX support, use mammoth.js
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const text = e.target.result;
+                // Try to extract readable text
+                const cleanText = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+                resolve(cleanText);
+            } catch (err) {
+                reject(err);
+            }
+        };
+        reader.onerror = reject;
+        reader.readAsText(file);
+    });
+}
+
+async function simulateProgress() {
+    return new Promise(resolve => {
+        const fill = document.getElementById('progressFill');
+        const text = document.getElementById('progressText');
+        let progress = 0;
+
+        const interval = setInterval(() => {
+            progress += Math.random() * 15 + 5;
+            if (progress >= 100) {
+                progress = 100;
+                clearInterval(interval);
+                text.textContent = 'Processing complete!';
+                fill.style.width = '100%';
+                setTimeout(resolve, 300);
+            } else {
+                fill.style.width = progress + '%';
+                text.textContent = `Processing... ${Math.round(progress)}%`;
+            }
+        }, 200);
+async function parseResumeText(text) {
+    showThinking('Analyzing your resume with AI...');
+
+    try {
+        const formData = new FormData();
+        formData.append('text', text);
+
+        const response = await fetch(`${API_BASE_URL}/parse-resume-text`, {
+            method: 'POST',
+            body: formData
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            APP_STATE.resumeData = result.data;
+            displayParsedResume(result.data);
+            showToast('Resume parsed successfully!', 'success');
+        } else {
+            throw new Error(result.detail || 'Parse failed');
+        }
+    } catch (err) {
+        console.error('Parse error:', err);
+        // Fallback to basic parsing
+        const parsedData = basicResumeParse(text);
+        parsedData.rawText = text;
+        APP_STATE.resumeData = parsedData;
+        displayParsedResume(parsedData);
+        showToast('Resume parsed with basic analysis', 'info');
+    }
+
+    hideThinking();
+}
+
+async function parseResumeWithAI(text) {
+    const prompt = `Parse this resume and extract information in JSON format. Return ONLY valid JSON, no markdown:
+{
+    "name": "Full Name",
+    "email": "email@example.com",
+    "phone": "phone number",
+    "skills": ["skill1", "skill2", "skill3"],
+    "experience": "Brief summary of work experience",
+    "experienceYears": "X years",
+    "education": "Highest education",
+    "projects": "Brief summary of key projects",
+    "projectsList": ["Project 1 name", "Project 2 name"],
+    "summary": "2 line professional summary",
+    "strengths": ["strength1", "strength2"],
+    "targetRoles": ["possible role 1", "possible role 2"]
+}
+
+Resume Text:
+${text.substring(0, 5000)}`;
+
+    const response = await callGeminiAPI(prompt);
+    
+    // Extract JSON from response
+    let jsonStr = response;
+    const jsonMatch = response.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+        jsonStr = jsonMatch[0];
+    }
+    
+    return JSON.parse(jsonStr);
+}
+
+function basicResumeParse(text) {
+    const emailMatch = text.match(/[\w.-]+@[\w.-]+\.\w+/);
+    const phoneMatch = text.match(/[\+]?[(]?[0-9]{3}[)]?[-\s.]?[0-9]{3}[-\s.]?[0-9]{4,6}/);
+    
+    // Common skills to look for
+    const commonSkills = [
+        'JavaScript', 'Python', 'Java', 'C++', 'C#', 'Ruby', 'PHP', 'Swift', 'Kotlin', 'Go',
+        'React', 'Angular', 'Vue', 'Node.js', 'Express', 'Django', 'Flask', 'Spring',
+        'HTML', 'CSS', 'TypeScript', 'SQL', 'MongoDB', 'PostgreSQL', 'MySQL', 'Redis',
+        'AWS', 'Azure', 'GCP', 'Docker', 'Kubernetes', 'Git', 'Linux',
+        'Machine Learning', 'AI', 'Data Science', 'Deep Learning', 'NLP',
+        'REST API', 'GraphQL', 'Microservices', 'CI/CD', 'Agile', 'Scrum',
+        'React Native', 'Flutter', 'iOS', 'Android', 'Firebase',
+        'TensorFlow', 'PyTorch', 'Pandas', 'NumPy', 'Scikit-learn',
+        'Figma', 'Photoshop', 'UI/UX', 'Tailwind', 'Bootstrap', 'SASS',
+        'Next.js', 'Nuxt.js', 'Svelte', 'Rust', 'Scala', 'R',
+        'Blockchain', 'Solidity', 'Web3', 'DevOps', 'Jenkins', 'Terraform'
+    ];
+    
+    const foundSkills = commonSkills.filter(skill => 
+        text.toLowerCase().includes(skill.toLowerCase())
+    );
+
+    // Try to extract name (usually first line or first significant text)
+    const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+    let name = 'Candidate';
+    if (lines.length > 0) {
+        // First non-empty line that's not too long and doesn't look like a heading
+        for (const line of lines) {
+            if (line.length > 2 && line.length < 50 && !line.includes('@') && !line.match(/^\d/)) {
+                name = line;
+                break;
+            }
+        }
+    }
+
+    return {
+        name: name,
+        email: emailMatch ? emailMatch[0] : 'Not found',
+        phone: phoneMatch ? phoneMatch[0] : 'Not found',
+        skills: foundSkills.length > 0 ? foundSkills : ['General'],
+        experience: 'Experience details found in resume',
+        experienceYears: 'Not specified',
+        education: 'Education details found in resume',
+        projects: 'Project details found in resume',
+        projectsList: [],
+        summary: 'Professional with expertise in ' + (foundSkills.slice(0, 3).join(', ') || 'various technologies'),
+        strengths: ['Technical Knowledge', 'Problem Solving'],
+        targetRoles: ['Software Developer']
+    };
+}
+
+function displayParsedResume(data) {
+    const preview = document.getElementById('resumePreview');
+
+    document.getElementById('parsedName').textContent = data.name || 'Not found';
+    document.getElementById('parsedEmail').textContent = data.email || 'Not found';
+
+    // Experience - handle both string and array format
+    let expText = '';
+    if (data.experienceYears) {
+        expText = data.experienceYears;
+    }
+    if (Array.isArray(data.experience)) {
+        const expDetails = data.experience
+            .map(e => `${e.role || ''} at ${e.company || ''} (${e.duration || ''})`)
+            .filter(e => e.trim() !== 'at  ()')
+            .join('; ');
+        if (expDetails) {
+            expText += expText ? ' - ' + expDetails : expDetails;
+        }
+    } else if (typeof data.experience === 'string') {
+        expText += expText ? ' - ' + data.experience : data.experience;
+    }
+    document.getElementById('parsedExperience').textContent = expText || 'Not found';
+
+    // Education - handle both string and array format
+    let eduText = '';
+    if (Array.isArray(data.education)) {
+        eduText = data.education
+            .map(e => `${e.degree || ''} - ${e.institution || ''} (${e.year || ''})`)
+            .filter(e => e.trim() !== '- ()')
+            .join('; ');
+    } else if (typeof data.education === 'string') {
+        eduText = data.education;
+    }
+    document.getElementById('parsedEducation').textContent = eduText || 'Not found';
+
+    // Projects - handle both string and array format
+    let projText = '';
+    if (Array.isArray(data.projects)) {
+        projText = data.projects
+            .map(p => {
+                if (typeof p === 'string') return p;
+                return `${p.name || ''}${p.description ? ': ' + p.description : ''}`;
+            })
+            .filter(p => p.trim())
+            .join('; ');
+    } else if (typeof data.projects === 'string') {
+        projText = data.projects;
+    }
+    document.getElementById('parsedProjects').textContent = projText || 'Not found';
+
+    // Skills tags - handle both flat array and categorized
+    const skillsContainer = document.getElementById('parsedSkills');
+    skillsContainer.innerHTML = '';
+
+    let allSkills = [];
+    if (Array.isArray(data.skills)) {
+        allSkills = data.skills;
+    }
+    if (data.skillCategories && typeof data.skillCategories === 'object') {
+        Object.values(data.skillCategories).forEach(arr => {
+            if (Array.isArray(arr)) {
+                allSkills = [...allSkills, ...arr];
+            }
+        });
+    }
+
+    // Remove duplicates
+    allSkills = [...new Set(allSkills)];
+
+    allSkills.forEach(skill => {
+        const tag = document.createElement('span');
+        tag.className = 'skill-tag';
+        tag.textContent = skill;
+        skillsContainer.appendChild(tag);
+    });
+
+    // Update sidebar user name
+    document.getElementById('userNameSidebar').textContent = data.name || 'Guest User';
+
+    preview.classList.remove('hidden');
+    preview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function resetUpload() {
+    document.getElementById('uploadArea').classList.remove('hidden');
+    document.getElementById('uploadProgress').classList.add('hidden');
+    document.getElementById('resumePreview').classList.add('hidden');
+    document.getElementById('progressFill').style.width = '0%';
+    document.getElementById('resumeInput').value = '';
+    APP_STATE.resumeData = null;
+}
+
+function populateConfigFromResume() {
+    if (!APP_STATE.resumeData) return;
+
+    const data = APP_STATE.resumeData;
+
+    // Auto-fill job title from resume
+    if (data.targetRoles && data.targetRoles.length > 0) {
+        document.getElementById('jobTitle').value = data.targetRoles[0];
+    }
+
+    // Populate focus chips from skills
+    const focusChips = document.getElementById('focusChips');
+    focusChips.innerHTML = '';
+
+    const allFocusAreas = [
+        ...(data.skills || []),
+        'Data Structures', 'Algorithms', 'System Design', 'OOP',
+        'Database', 'API Design', 'Testing', 'Security'
+    ];
+
+    // Remove duplicates
+    const uniqueAreas = [...new Set(allFocusAreas)];
+
+    uniqueAreas.slice(0, 15).forEach(area => {
+        const chip = document.createElement('span');
+        chip.className = 'focus-chip';
+        chip.textContent = area;
+        chip.addEventListener('click', () => {
+            chip.classList.toggle('active');
+            updateFocusAreas();
+        });
+        focusChips.appendChild(chip);
+    });
+
+    // Auto-select first 3 skills
+    const chips = focusChips.querySelectorAll('.focus-chip');
+    chips.forEach((chip, index) => {
+        if (index < 3) {
+            chip.classList.add('active');
+        }
+    });
+    updateFocusAreas();
+}
+
+function updateFocusAreas() {
+    APP_STATE.interviewConfig.focusAreas = [];
+    document.querySelectorAll('.focus-chip.active').forEach(chip => {
+        APP_STATE.interviewConfig.focusAreas.push(chip.textContent);
+    });
+}
+
+function formatFileSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+// ==========================================
+// CONFIGURATION
+// ==========================================
+function initConfiguration() {
+    // Quick Start Cards
+    document.querySelectorAll('.quick-card').forEach(card => {
+        card.addEventListener('click', function() {
+            const type = this.dataset.type;
+            document.querySelectorAll('.quick-card').forEach(c => c.classList.remove('active'));
+            this.classList.add('active');
+            APP_STATE.interviewConfig.type = type;
+
+            // Auto set duration based on type
+            const durations = { quick: 5, behavioral: 15, technical: 20, full: 30 };
+            const dur = durations[type] || 20;
+            document.getElementById('duration').value = dur;
+            document.getElementById('durationValue').textContent = dur + ' min';
+            APP_STATE.interviewConfig.duration = dur;
+        });
+    });
+
+    // Voice Selector
+    document.querySelectorAll('.voice-option').forEach(btn => {
+        btn.addEventListener('click', function() {
+            document.querySelectorAll('.voice-option').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            APP_STATE.interviewConfig.voice = this.dataset.voice;
+        });
+    });
+
+    // Difficulty Selector
+    document.querySelectorAll('.diff-option').forEach(btn => {
+        btn.addEventListener('click', function() {
+            document.querySelectorAll('.diff-option').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            APP_STATE.interviewConfig.difficulty = this.dataset.diff;
+        });
+    });
+
+    // Duration Slider
+    document.getElementById('duration').addEventListener('input', function() {
+        document.getElementById('durationValue').textContent = this.value + ' min';
+        APP_STATE.interviewConfig.duration = parseInt(this.value);
+    });
+
+    // Form inputs
+    document.getElementById('jobTitle').addEventListener('change', function() {
+        APP_STATE.interviewConfig.jobTitle = this.value;
+    });
+    document.getElementById('expLevel').addEventListener('change', function() {
+        APP_STATE.interviewConfig.expLevel = this.value;
+    });
+    document.getElementById('jobDesc').addEventListener('change', function() {
+        APP_STATE.interviewConfig.jobDesc = this.value;
+    });
+    document.getElementById('language').addEventListener('change', function() {
+        APP_STATE.interviewConfig.language = this.value;
+    });
+    document.getElementById('tone').addEventListener('change', function() {
+        APP_STATE.interviewConfig.tone = this.value;
+    });
+
+    // Toggles
+    document.getElementById('followUp').addEventListener('change', function() {
+        APP_STATE.interviewConfig.followUp = this.checked;
+    });
+    document.getElementById('realTimeFeedback').addEventListener('change', function() {
+        APP_STATE.interviewConfig.realTimeFeedback = this.checked;
+    });
+    document.getElementById('voiceMode').addEventListener('change', function() {
+        APP_STATE.interviewConfig.voiceMode = this.checked;
+    });
+    document.getElementById('cameraMode').addEventListener('change', function() {
+        APP_STATE.interviewConfig.cameraMode = this.checked;
+    });
+
+    // Start Interview Button
+    document.getElementById('startInterviewBtn').addEventListener('click', startInterview);
+}
+
+// ==========================================
+// INTERVIEW ENGINE
+// ==========================================
+function initInterview() {
+    document.getElementById('sendBtn').addEventListener('click', submitAnswer);
+    document.getElementById('micBtn').addEventListener('click', toggleVoiceInput);
+    document.getElementById('skipBtn').addEventListener('click', skipQuestion);
+    document.getElementById('endInterviewBtn').addEventListener('click', endInterview);
+    document.getElementById('hintBtn').addEventListener('click', getHint);
+    document.getElementById('repeatBtn').addEventListener('click', repeatQuestion);
+    document.getElementById('thinkBtn').addEventListener('click', requestThinkTime);
+
+    // Enter key to send
+    document.getElementById('answerInput').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            submitAnswer();
+        }
+    });
+
+    // Auto-resize textarea
+    document.getElementById('answerInput').addEventListener('input', function() {
+        this.style.height = 'auto';
+        this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+    });
+}
+
+async function startInterview() {
+    const config = APP_STATE.interviewConfig;
+
+    // Validation
+    if (!config.jobTitle && !document.getElementById('jobTitle').value) {
+        // Auto fill from resume
+        if (APP_STATE.resumeData && APP_STATE.resumeData.targetRoles) {
+            config.jobTitle = APP_STATE.resumeData.targetRoles[0] || 'Software Developer';
+        } else {
+            showToast('Please enter a job title', 'warning');
+            document.getElementById('jobTitle').focus();
+            return;
+        }
+    }
+
+    config.jobTitle = config.jobTitle || document.getElementById('jobTitle').value;
+    config.expLevel = document.getElementById('expLevel').value;
+    config.jobDesc = document.getElementById('jobDesc').value;
+
+    goToStep(3);
+    showThinking('Preparing your interview...');
+
+    try {
+        // Generate interview questions using AI
+        const questions = await generateInterviewQuestions();
+        APP_STATE.interview.questions = questions;
+        APP_STATE.interview.currentQuestionIndex = 0;
+        APP_STATE.interview.answers = [];
+        APP_STATE.interview.conversationHistory = [];
+        APP_STATE.interview.isActive = true;
+        APP_STATE.interview.startTime = Date.now();
+
+        // Update UI
+        document.getElementById('totalQ').textContent = questions.length;
+        document.getElementById('currentQ').textContent = '1';
+
+        // Clear chat area
+        const chatArea = document.getElementById('chatArea');
+        chatArea.innerHTML = '';
+
+        // Start timer
+        startTimer();
+
+        hideThinking();
+
+        // Show welcome message
+        await addInterviewerMessage("Hello! I'm your AI interviewer today. Let's get started with your interview for the **" + config.jobTitle + "** position.");
+        
+        await sleep(1000);
+
+        // Ask first question
+        await askQuestion(0);
+
+    } catch (err) {
+        console.error('Interview start error:', err);
+        hideThinking();
+        showToast('Error starting interview. Please try again.', 'error');
+    }
+}
+
+async function generateInterviewQuestions() {
+    const config = APP_STATE.interviewConfig;
+    const resume = APP_STATE.resumeData;
+
+    try {
+        const formData = new FormData();
+        formData.append('resume_text', resume?.rawText || '');
+        formData.append('job_title', config.jobTitle);
+        formData.append('exp_level', config.expLevel);
+        formData.append('difficulty', config.difficulty);
+        formData.append('interview_type', config.type);
+        formData.append('focus_areas', config.focusAreas.join(', '));
+        formData.append('tone', config.tone);
+        formData.append('language', config.language);
+        formData.append('job_desc', config.jobDesc);
+
+        const response = await fetch(`${API_BASE_URL}/generate-questions`, {
+            method: 'POST',
+            body: formData
+        });
+
+        const result = await response.json();
+
+        if (result.success && result.questions) {
+            return result.questions;
+        }
+        throw new Error('Failed to generate questions');
+    } catch (err) {
+        console.error('Question generation error:', err);
+        return generateFallbackQuestions(config);
+    }
+}
+
+function generateFallbackQuestions(config) {
+    const skills = APP_STATE.resumeData?.skills || ['programming'];
+    return [
+        {
+            question: `Tell me about yourself and why you're interested in the ${config.jobTitle} role.`,
+            type: 'behavioral',
+            difficulty: 'easy',
+            expectedTopics: ['background', 'motivation'],
+            followUpHints: ['What specifically attracted you?']
+        },
+        {
+            question: `Can you walk me through a challenging project you've worked on recently?`,
+            type: 'behavioral',
+            difficulty: 'medium',
+            expectedTopics: ['project', 'challenges', 'solutions'],
+            followUpHints: ['What was the biggest technical challenge?']
+        },
+        {
+            question: `Explain your experience with ${skills[0]}. What's the most complex thing you've built with it?`,
+            type: 'technical',
+            difficulty: 'medium',
+            expectedTopics: [skills[0], 'implementation'],
+            followUpHints: ['How would you optimize it?']
+        },
+        {
+            question: `How do you approach debugging a complex issue in production?`,
+            type: 'situational',
+            difficulty: 'medium',
+            expectedTopics: ['debugging', 'methodology', 'tools'],
+            followUpHints: ['What tools do you use?']
+        },
+        {
+            question: `If you had to design a scalable system for a feature with millions of users, how would you approach it?`,
+            type: 'system_design',
+            difficulty: 'hard',
+            expectedTopics: ['scalability', 'architecture', 'trade-offs'],
+            followUpHints: ['How would you handle data consistency?']
+        }
+    ];
+}
+
+async function askQuestion(index) {
+    if (index >= APP_STATE.interview.questions.length) {
+        endInterview();
+        return;
+    }
+
+    APP_STATE.interview.currentQuestionIndex = index;
+    const question = APP_STATE.interview.questions[index];
+
+    // Update counter
+    document.getElementById('currentQ').textContent = index + 1;
+
+    // Update progress bar
+    const progress = ((index) / APP_STATE.interview.questions.length) * 100;
+    document.getElementById('interviewProgressFill').style.width = progress + '%';
+
+    // Add question type badge
+    const typeEmoji = {
+        behavioral: '🤝',
+        technical: '💻',
+        situational: '🎯',
+        coding: '⌨️',
+        system_design: '🏗️'
+    };
+
+    const emoji = typeEmoji[question.type] || '❓';
+    await addInterviewerMessage(`${emoji} **Question ${index + 1}:** ${question.question}`);
+
+    // Focus on input
+    document.getElementById('answerInput').focus();
+}
+
+async function submitAnswer() {
+    const input = document.getElementById('answerInput');
+    const answer = input.value.trim();
+
+    if (!answer) {
+        showToast('Please type your answer', 'warning');
+        return;
+    }
+
+    if (!APP_STATE.interview.isActive) return;
+
+    // Add user message
+    addUserMessage(answer);
+    input.value = '';
+    input.style.height = 'auto';
+
+    // Store answer
+    const currentIndex = APP_STATE.interview.currentQuestionIndex;
+    const currentQuestion = APP_STATE.interview.questions[currentIndex];
+
+    APP_STATE.interview.answers.push({
+        questionIndex: currentIndex,
+        question: currentQuestion.question,
+        answer: answer,
+        timestamp: Date.now()
+    });
+
+    // Add to conversation history
+    APP_STATE.interview.conversationHistory.push({
+        role: 'interviewer',
+        content: currentQuestion.question
+    });
+    APP_STATE.interview.conversationHistory.push({
+        role: 'candidate',
+        content: answer
+    });
+
+    // Check if follow-up is enabled and should ask follow-up
+    if (APP_STATE.interviewConfig.followUp && Math.random() > 0.3) {
+        await generateFollowUp(currentQuestion, answer);
+    } else {
+        // Give real-time feedback if enabled
+        if (APP_STATE.interviewConfig.realTimeFeedback) {
+            await giveRealTimeFeedback(currentQuestion, answer);
+        }
+
+        // Move to next question
+        await sleep(500);
+        if (currentIndex + 1 < APP_STATE.interview.questions.length) {
+            await addInterviewerMessage("Great, let's move on to the next question.");
+            await sleep(800);
+            await askQuestion(currentIndex + 1);
+        } else {
+            await addInterviewerMessage("That was the last question. Thank you for your time! Let me evaluate your performance...");
+            await sleep(1500);
+            endInterview();
+        }
+    }
+}
+
+async function generateFollowUp(question, answer) {
+    showTypingIndicator();
+
+    try {
+        const formData = new FormData();
+        formData.append('question', question.question);
+        formData.append('answer', answer);
+        formData.append('tone', APP_STATE.interviewConfig.tone);
+        formData.append('language', APP_STATE.interviewConfig.language);
+
+        const response = await fetch(`${API_BASE_URL}/follow-up`, {
+            method: 'POST',
+            body: formData
+        });
+        const result = await response.json();
+        const followUp = result.success ? result.followUp : 'Can you elaborate more on that?';
+
+        await addInterviewerMessage("🔍 **Follow-up:** " + followUp.trim());
+
+        // Wait for next answer to this follow-up
+        APP_STATE.interview.conversationHistory.push({
+            role: 'interviewer',
+            content: followUp.trim(),
+            isFollowUp: true
+        });
+
+        // Temporarily modify the submit handler to handle follow-up answer
+        const originalSubmit = submitAnswer;
+        const sendBtn = document.getElementById('sendBtn');
+        const answerInput = document.getElementById('answerInput');
+
+        // Override submit for follow-up
+        const followUpHandler = async () => {
+            const fAnswer = answerInput.value.trim();
+            if (!fAnswer) return;
+
+            addUserMessage(fAnswer);
+            answerInput.value = '';
+            answerInput.style.height = 'auto';
+
+            APP_STATE.interview.answers[APP_STATE.interview.answers.length - 1].followUpAnswer = fAnswer;
+            APP_STATE.interview.conversationHistory.push({
+                role: 'candidate',
+                content: fAnswer,
+                isFollowUp: true
+            });
+
+            // Remove temporary handler
+            sendBtn.removeEventListener('click', followUpHandler);
+            answerInput.removeEventListener('keydown', followUpKeyHandler);
+
+            // Restore original handler
+            sendBtn.addEventListener('click', submitAnswer);
+            answerInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    submitAnswer();
+                }
+            });
+
+            // Real-time feedback if enabled
+            if (APP_STATE.interviewConfig.realTimeFeedback) {
+                await giveRealTimeFeedback(question, answer + ' ' + fAnswer);
+            }
+
+            // Move to next question
+            const nextIndex = APP_STATE.interview.currentQuestionIndex + 1;
+            await sleep(500);
+            if (nextIndex < APP_STATE.interview.questions.length) {
+                await addInterviewerMessage("Good. Let's continue.");
+                await sleep(800);
+                await askQuestion(nextIndex);
+            } else {
+                await addInterviewerMessage("That was the last question. Thank you! Let me evaluate your performance...");
+                await sleep(1500);
+                endInterview();
+            }
+        };
+
+        const followUpKeyHandler = (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                followUpHandler();
+            }
+        };
+
+        // Remove original listeners temporarily
+        sendBtn.removeEventListener('click', submitAnswer);
+        sendBtn.addEventListener('click', followUpHandler);
+
+        // We need to handle keydown separately for follow-up
+        answerInput.addEventListener('keydown', followUpKeyHandler);
+
+    } catch (err) {
+        removeTypingIndicator();
+        console.error('Follow-up error:', err);
+        // Just move to next question
+        const nextIndex = APP_STATE.interview.currentQuestionIndex + 1;
+        if (nextIndex < APP_STATE.interview.questions.length) {
+            await askQuestion(nextIndex);
+        } else {
+            endInterview();
+        }
+    }
+}
+
+async function giveRealTimeFeedback(question, answer) {
+    try {
+        const formData = new FormData();
+        formData.append('question', question.question);
+        formData.append('answer', answer);
+
+        const response = await fetch(`${API_BASE_URL}/feedback`, {
+            method: 'POST',
+            body: formData
+        });
+        const result = await response.json();
+
+        if (result.success) {
+            addFeedbackBubble(result.feedback);
+        }
+    } catch (err) {
+        console.error('Feedback error:', err);
+    }
+}
+
+async function getHint() {
+    if (!APP_STATE.interview.isActive) return;
+
+    const currentQ = APP_STATE.interview.questions[APP_STATE.interview.currentQuestionIndex];
+    showToast('Getting hint...', 'info');
+
+    try {
+        const formData = new FormData();
+        formData.append('question', currentQ.question);
+        formData.append('expected_topics', (currentQ.expectedTopics || []).join(', '));
+
+        const response = await fetch(`${API_BASE_URL}/hint`, {
+            method: 'POST',
+            body: formData
+        });
+        const result = await response.json();
+
+        if (result.success) {
+            addFeedbackBubble("💡 **Hint:** " + result.hint);
+        } else {
+            throw new Error('Hint failed');
+        }
+    } catch (err) {
+        addFeedbackBubble("💡 Hint: Think about " + (currentQ.expectedTopics || ['the key concepts']).join(', '));
+    }
+}
+
+function repeatQuestion() {
+    if (!APP_STATE.interview.isActive) return;
+    const currentQ = APP_STATE.interview.questions[APP_STATE.interview.currentQuestionIndex];
+    addInterviewerMessage("Let me repeat: " + currentQ.question);
+}
+
+function requestThinkTime() {
+    if (!APP_STATE.interview.isActive) return;
+    addFeedbackBubble("⏳ Take 30 seconds to think. No rush!");
+    showToast('Take your time - 30 seconds', 'info');
+}
+
+function skipQuestion() {
+    if (!APP_STATE.interview.isActive) return;
+
+    const currentIndex = APP_STATE.interview.currentQuestionIndex;
+
+    APP_STATE.interview.answers.push({
+        questionIndex: currentIndex,
+        question: APP_STATE.interview.questions[currentIndex].question,
+        answer: '[SKIPPED]',
+        timestamp: Date.now()
+    });
+
+    addUserMessage("I'd like to skip this question.");
+
+    if (currentIndex + 1 < APP_STATE.interview.questions.length) {
+        addInterviewerMessage("No problem, let's move on.");
+        setTimeout(() => askQuestion(currentIndex + 1), 1000);
+    } else {
+        endInterview();
+    }
+}
+
+// Timer
+function startTimer() {
+    const timerEl = document.getElementById('interviewTimer');
+    APP_STATE.interview.startTime = Date.now();
+
+    APP_STATE.interview.timerInterval = setInterval(() => {
+        const elapsed = Date.now() - APP_STATE.interview.startTime;
+        const minutes = Math.floor(elapsed / 60000);
+        const seconds = Math.floor((elapsed % 60000) / 1000);
+        timerEl.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+        // Check if time limit reached
+        const maxTime = APP_STATE.interviewConfig.duration * 60 * 1000;
+        if (elapsed >= maxTime) {
+            showToast('Time is up!', 'warning');
+            endInterview();
+        }
+    }, 1000);
+}
+
+function stopTimer() {
+    if (APP_STATE.interview.timerInterval) {
+        clearInterval(APP_STATE.interview.timerInterval);
+    }
+}
+
+// ==========================================
+// CHAT UI HELPERS
+// ==========================================
+async function addInterviewerMessage(text) {
+    const chatArea = document.getElementById('chatArea');
+    
+    // Remove welcome message if exists
+    const welcome = chatArea.querySelector('.chat-welcome');
+    if (welcome) welcome.remove();
+
+    showTypingIndicator();
+    await sleep(800 + Math.random() * 1200);
+    removeTypingIndicator();
+
+    const msgDiv = document.createElement('div');
+    msgDiv.className = 'message interviewer';
+    msgDiv.innerHTML = `
+        <div class="message-avatar">
+            <i class="fas fa-robot"></i>
+        </div>
+        <div>
+            <div class="message-content">${formatMessageText(text)}</div>
+            <div class="message-meta">${getCurrentTime()}</div>
+        </div>
+    `;
+
+    chatArea.appendChild(msgDiv);
+    scrollChatToBottom();
+
+    // Speak if voice mode
+    if (APP_STATE.interviewConfig.voiceMode && 'speechSynthesis' in window) {
+        speakText(text.replace(/\*\*/g, '').replace(/[🤝💻🎯⌨️🏗️❓🔍]/g, ''));
+    }
+}
+
+function addUserMessage(text) {
+    const chatArea = document.getElementById('chatArea');
+
+    const msgDiv = document.createElement('div');
+    msgDiv.className = 'message user';
+    msgDiv.innerHTML = `
+        <div class="message-avatar">
+            <i class="fas fa-user"></i>
+        </div>
+        <div>
+            <div class="message-content">${escapeHtml(text)}</div>
+            <div class="message-meta">${getCurrentTime()}</div>
+        </div>
+    `;
+
+    chatArea.appendChild(msgDiv);
+    scrollChatToBottom();
+}
+
+function addFeedbackBubble(text) {
+    const chatArea = document.getElementById('chatArea');
+
+    const bubble = document.createElement('div');
+    bubble.className = 'feedback-bubble';
+    bubble.innerHTML = `<i class="fas fa-lightbulb"></i> ${formatMessageText(text)}`;
+
+    chatArea.appendChild(bubble);
+    scrollChatToBottom();
+}
+
+function showTypingIndicator() {
+    const chatArea = document.getElementById('chatArea');
+    
+    // Remove existing typing indicator
+    removeTypingIndicator();
+
+    const typing = document.createElement('div');
+    typing.className = 'message interviewer';
+    typing.id = 'typingIndicator';
+    typing.innerHTML = `
+        <div class="message-avatar">
+            <i class="fas fa-robot"></i>
+        </div>
+        <div class="typing-indicator">
+            <div class="typing-dot"></div>
+            <div class="typing-dot"></div>
+            <div class="typing-dot"></div>
+        </div>
+    `;
+
+    chatArea.appendChild(typing);
+    scrollChatToBottom();
+}
+
+function removeTypingIndicator() {
+    const indicator = document.getElementById('typingIndicator');
+    if (indicator) indicator.remove();
+}
+
+function scrollChatToBottom() {
+    const chatArea = document.getElementById('chatArea');
+    chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function formatMessageText(text) {
+    // Bold
+    text = text.replace(/\*\*(.*?)\*\*/g, '<strong>\$1</strong>');
+    // Code
+    text = text.replace(/`(.*?)`/g, '<code style="background:#F1F5F9;padding:2px 6px;border-radius:4px;font-size:13px;">\$1</code>');
+    // Line breaks
+    text = text.replace(/\n/g, '<br>');
+    return text;
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function getCurrentTime() {
+    return new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+}
+
+// ==========================================
+// VOICE INPUT (Speech Recognition)
+// ==========================================
+let recognition = null;
+let isRecording = false;
+
+function toggleVoiceInput() {
+    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+        showToast('Speech recognition is not supported in your browser', 'error');
+        return;
+    }
+
+    const micBtn = document.getElementById('micBtn');
+    const visualizer = document.getElementById('voiceVisualizer');
+
+    if (isRecording) {
+        stopRecording();
+        return;
+    }
+
+    // Start recording
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = APP_STATE.interviewConfig.language === 'hi' ? 'hi-IN' : 'en-US';
+
+    recognition.onstart = () => {
+        isRecording = true;
+        micBtn.classList.add('recording');
+        visualizer.classList.remove('hidden');
+        document.getElementById('voiceStatus').textContent = 'Listening...';
+    };
+
+    recognition.onresult = (event) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            transcript += event.results[i][0].transcript;
+        }
+        document.getElementById('answerInput').value = transcript;
+        document.getElementById('voiceStatus').textContent = 'Listening... (speak your answer)';
+    };
+
+    recognition.onerror = (event) => {
+        console.error('Speech error:', event.error);
+        stopRecording();
+        if (event.error === 'not-allowed') {
+            showToast('Microphone access denied. Please allow microphone permission.', 'error');
+        }
+    };
+
+    recognition.onend = () => {
+        if (isRecording) {
+            // Restart if still recording
+            try { recognition.start(); } catch(e) { stopRecording(); }
+        }
+    };
+
+    try {
+        recognition.start();
+    } catch(e) {
+        showToast('Could not start voice recognition', 'error');
+    }
+}
+
+function stopRecording() {
+    isRecording = false;
+    if (recognition) {
+        recognition.stop();
+        recognition = null;
+    }
+    document.getElementById('micBtn').classList.remove('recording');
+    document.getElementById('voiceVisualizer').classList.add('hidden');
+}
+
+// Text to Speech
+function speakText(text) {
+    if (!('speechSynthesis' in window)) return;
+
+    // Cancel any ongoing speech
+    speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.95;
+    utterance.pitch = 1;
+    utterance.volume = 0.8;
+
+    // Try to find a good voice
+    const voices = speechSynthesis.getVoices();
+    const langMap = {
+        'en': 'en',
+        'hi': 'hi',
+        'hinglish': 'en'
+    };
+    const lang = langMap[APP_STATE.interviewConfig.language] || 'en';
+    
+    const preferredVoice = voices.find(v => v.lang.startsWith(lang) && v.name.includes('Google')) ||
+                           voices.find(v => v.lang.startsWith(lang)) ||
+                           voices[0];
+    
+    if (preferredVoice) {
+        utterance.voice = preferredVoice;
+    }
+
+    speechSynthesis.speak(utterance);
+}
+
+// ==========================================
+// END INTERVIEW & RESULTS
+// ==========================================
+async function endInterview() {
+    APP_STATE.interview.isActive = false;
+    stopTimer();
+    stopRecording();
+    speechSynthesis.cancel();
+
+    showThinking('Evaluating your performance...');
+
+    try {
+        const evaluation = await evaluateInterview();
+        APP_STATE.results = evaluation;
+
+        // Save to history
+        saveToHistory(evaluation);
+
+        hideThinking();
+        goToStep(4);
+        displayResults(evaluation);
+
+    } catch (err) {
+        console.error('Evaluation error:', err);
+        hideThinking();
+
+        // Generate basic results
+        const basicResults = generateBasicResults();
+        APP_STATE.results = basicResults;
+        saveToHistory(basicResults);
+        goToStep(4);
+        displayResults(basicResults);
+    }
+}
+
+async function evaluateInterview() {
+    const answers = APP_STATE.interview.answers;
+    const config = APP_STATE.interviewConfig;
+    const conversationHistory = APP_STATE.interview.conversationHistory;
+
+    try {
+        const conversation = conversationHistory
+            .map(msg => `${msg.role}: ${msg.content}`)
+            .join('\n\n');
+
+        const formData = new FormData();
+        formData.append('conversation', conversation);
+        formData.append('job_title', config.jobTitle);
+        formData.append('exp_level', config.expLevel);
+        formData.append('difficulty', config.difficulty);
+        formData.append('interview_type', config.type);
+
+        const response = await fetch(`${API_BASE_URL}/evaluate`, {
+            method: 'POST',
+            body: formData
+        });
+
+        const result = await response.json();
+
+        if (result.success && result.evaluation) {
+            return result.evaluation;
+        }
+        throw new Error('Evaluation failed');
+    } catch (err) {
+        console.error('Evaluation error:', err);
+        return generateBasicResults();
+    }
+}
+
+function generateBasicResults() {
+    const answers = APP_STATE.interview.answers;
+    const answeredCount = answers.filter(a => a.answer !== '[SKIPPED]').length;
+    const totalCount = answers.length;
+    const ratio = answeredCount / Math.max(totalCount, 1);
+
+    const score = Math.round(50 + ratio * 30 + Math.random() * 20);
+
+    return {
+        overallScore: Math.min(score, 95),
+        communication: Math.round(score + (Math.random() * 10 - 5)),
+        technical: Math.round(score + (Math.random() * 10 - 5)),
+        problemSolving: Math.round(score + (Math.random() * 10 - 5)),
+        confidence: Math.round(score + (Math.random() * 10 - 5)),
+        message: score >= 70 ? 'Good Performance!' : 'Keep Practicing!',
+        description: `You answered ${answeredCount} out of ${totalCount} questions. ${score >= 70 ? 'Your responses showed good understanding.' : 'There is room for improvement.'}`,
+        badges: [
+            { label: 'Interview Completed', type: 'silver', icon: 'fas fa-medal' },
+            ...(answeredCount === totalCount ? [{ label: 'All Questions Answered', type: 'gold', icon: 'fas fa-check-double' }] : [])
+        ],
+        questionReviews: answers.map((a, i) => ({
+            questionIndex: i,
+            score: a.answer === '[SKIPPED]' ? 0 : Math.round(50 + Math.random() * 40),
+            feedback: a.answer === '[SKIPPED]' ? 'This question was skipped.' : 'Answer received and evaluated.',
+            rating: a.answer === '[SKIPPED]' ? 'poor' : (Math.random() > 0.5 ? 'good' : 'average')
+        })),
+        tips: [
+            { title: 'Practice More', description: 'Regular practice helps build confidence and improve responses.', icon: 'fas fa-dumbbell' },
+            { title: 'Use STAR Method', description: 'Structure behavioral answers with Situation, Task, Action, Result.', icon: 'fas fa-star' },
+            { title: 'Be Specific', description: 'Use concrete examples and numbers to support your answers.', icon: 'fas fa-bullseye' }
+        ]
+    };
+}
+
+// ==========================================
+// DISPLAY RESULTS
+// ==========================================
+function initResults() {
+    document.getElementById('retryBtn').addEventListener('click', () => {
+        goToStep(2);
+    });
+
+    document.getElementById('newInterviewBtn').addEventListener('click', () => {
+        goToStep(1);
+        resetUpload();
+    });
+
+    document.getElementById('downloadReport').addEventListener('click', downloadReport);
+    document.getElementById('shareResult').addEventListener('click', shareResults);
+}
+
+function displayResults(results) {
+    // Animate overall score
+    const scoreNum = document.getElementById('overallScore');
+    animateNumber(scoreNum, 0, results.overallScore, 2000);
+
+    // Score ring
+    setTimeout(() => {
+        const ringFill = document.getElementById('scoreRingFill');
+        const circumference = 2 * Math.PI * 85;
+        const offset = circumference - (results.overallScore / 100) * circumference;
+        ringFill.style.strokeDashoffset = offset;
+    }, 200);
+
+    // Message
+    document.getElementById('scoreMessage').textContent = results.message || 'Performance Evaluated';
+    document.getElementById('scoreDesc').textContent = results.description || '';
+
+    // Badges
+    const badgesContainer = document.getElementById('scoreBadges');
+    badgesContainer.innerHTML = '';
+    (results.badges || []).forEach(badge => {
+        const badgeEl = document.createElement('span');
+        badgeEl.className = `score-badge ${badge.type}`;
+        badgeEl.innerHTML = `<i class="${badge.icon}"></i> ${badge.label}`;
+        badgesContainer.appendChild(badgeEl);
+    });
+
+    // Category Scores
+    const categories = [
+        { id: 'comm', key: 'communication' },
+        { id: 'tech', key: 'technical' },
+        { id: 'ps', key: 'problemSolving' },
+        { id: 'conf', key: 'confidence' }
+    ];
+
+    categories.forEach(cat => {
+        const score = Math.min(Math.max(results[cat.key] || 0, 0), 100);
+        const bar = document.getElementById(`${cat.id}Score`);
+        const val = document.getElementById(`${cat.id}ScoreVal`);
+        
+        setTimeout(() => {
+            bar.style.width = score + '%';
+            val.textContent = score + '/100';
+        }, 500);
+    });
+
+    // Question Reviews
+    const reviewList = document.getElementById('reviewList');
+    reviewList.innerHTML = '';
+
+    const answers = APP_STATE.interview.answers;
+    (results.questionReviews || []).forEach((review, index) => {
+        const answer = answers[index];
+        if (!answer) return;
+
+        const item = document.createElement('div');
+        item.className = 'review-item';
+        item.innerHTML = `
+            <div class="review-question">
+                <span class="q-num">Q${index + 1}</span>
+                ${escapeHtml(answer.question)}
+                <span class="review-score-indicator ${review.rating}">${review.score || 0}%</span>
+            </div>
+            <div class="review-answer">
+                <strong>Your Answer:</strong> ${escapeHtml(answer.answer)}
+                ${answer.followUpAnswer ? '<br><strong>Follow-up:</strong> ' + escapeHtml(answer.followUpAnswer) : ''}
+            </div>
+            <div class="review-feedback">
+                <i class="fas fa-comment-dots"></i>
+                ${formatMessageText(review.feedback || 'No feedback available')}
+            </div>
+        `;
+        reviewList.appendChild(item);
+    });
+
+    // Tips
+    const tipsList = document.getElementById('tipsList');
+    tipsList.innerHTML = '';
+
+    (results.tips || []).forEach(tip => {
+        const tipEl = document.createElement('div');
+        tipEl.className = 'tip-item';
+        tipEl.innerHTML = `
+            <div class="tip-icon">
+                <i class="${tip.icon || 'fas fa-lightbulb'}"></i>
+            </div>
+            <div class="tip-content">
+                <h4>${escapeHtml(tip.title)}</h4>
+                <p>${escapeHtml(tip.description)}</p>
+            </div>
+        `;
+        tipsList.appendChild(tipEl);
+    });
+}
+
+function animateNumber(element, from, to, duration) {
+    const start = performance.now();
+    
+    function update(currentTime) {
+        const elapsed = currentTime - start;
+        const progress = Math.min(elapsed / duration, 1);
+        
+        // Ease out
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = Math.round(from + (to - from) * eased);
+        
+        element.textContent = current;
+        
+        if (progress < 1) {
+            requestAnimationFrame(update);
+        }
+    }
+    
+    requestAnimationFrame(update);
+}
+
+function saveToHistory(results) {
+    const historyItem = {
+        id: Date.now(),
+        date: new Date().toLocaleDateString(),
+        time: new Date().toLocaleTimeString(),
+        jobTitle: APP_STATE.interviewConfig.jobTitle,
+        type: APP_STATE.interviewConfig.type,
+        score: results.overallScore,
+        duration: document.getElementById('interviewTimer').textContent,
+        questionsCount: APP_STATE.interview.questions.length,
+        answersCount: APP_STATE.interview.answers.filter(a => a.answer !== '[SKIPPED]').length
+    };
+
+    APP_STATE.history.unshift(historyItem);
+    if (APP_STATE.history.length > 50) APP_STATE.history = APP_STATE.history.slice(0, 50);
+    localStorage.setItem('interviewHistory', JSON.stringify(APP_STATE.history));
+}
+
+function downloadReport() {
+    if (!APP_STATE.results) {
+        showToast('No results to download', 'warning');
+        return;
+    }
+
+    const results = APP_STATE.results;
+    const answers = APP_STATE.interview.answers;
+    const config = APP_STATE.interviewConfig;
+
+    let report = `
+╔══════════════════════════════════════════════╗
+║        AI INTERVIEW SIMULATOR REPORT         ║
+╚══════════════════════════════════════════════╝
+
+Date: ${new Date().toLocaleString()}
+Position: ${config.jobTitle}
+Level: ${config.expLevel}
+Type: ${config.type}
+Duration: ${document.getElementById('interviewTimer').textContent}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+OVERALL SCORE: ${results.overallScore}/100
+
+Communication:  ${results.communication}/100
+Technical:      ${results.technical}/100
+Problem Solving: ${results.problemSolving}/100
+Confidence:     ${results.confidence}/100
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+QUESTIONS & ANSWERS:
+`;
+
+    answers.forEach((a, i) => {
+        const review = results.questionReviews?.[i];
+        report += `
+Q${i + 1}: ${a.question}
+Answer: ${a.answer}
+${a.followUpAnswer ? 'Follow-up: ' + a.followUpAnswer : ''}
+Score: ${review?.score || 'N/A'}%
+Feedback: ${review?.feedback || 'N/A'}
+─────────────────────────────────────────────
+`;
+    });
+
+    report += `
+IMPROVEMENT TIPS:
+`;
+    (results.tips || []).forEach((tip, i) => {
+        report += `${i + 1}. ${tip.title}: ${tip.description}\n`;
+    });
+
+    // Download
+    const blob = new Blob([report], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `interview-report-${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    showToast('Report downloaded!', 'success');
+}
+
+function shareResults() {
+    if (!APP_STATE.results) return;
+
+    const text = `I scored ${APP_STATE.results.overallScore}/100 on my ${APP_STATE.interviewConfig.jobTitle} mock interview! 🎯\n\nPractice your interviews at AI Interview Simulator`;
+
+    if (navigator.share) {
+        navigator.share({
+            title: 'AI Interview Results',
+            text: text
+        });
+    } else {
+        navigator.clipboard.writeText(text).then(() => {
+            showToast('Results copied to clipboard!', 'success');
+        });
+    }
+}
+
+// ==========================================
+// MODALS
+// ==========================================
+function initModals() {
+    // History Modal
+    document.getElementById('historyBtn').addEventListener('click', () => {
+        openModal('historyModal');
+        renderHistory();
+    });
+
+    // Analytics Modal
+    document.getElementById('analyticsBtn').addEventListener('click', () => {
+        openModal('analyticsModal');
+        renderAnalytics();
+    });
+
+    // Close buttons
+    document.querySelectorAll('.modal-close').forEach(btn => {
+        btn.addEventListener('click', function() {
+            closeModal(this.closest('.modal').id);
+        });
+    });
+
+    // Close on overlay click
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+        overlay.addEventListener('click', function() {
+            closeModal(this.closest('.modal').id);
+        });
+    });
+
+    // Close on Escape
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.modal.active').forEach(modal => {
+                closeModal(modal.id);
+            });
+        }
+    });
+}
+
+function openModal(id) {
+    document.getElementById(id).classList.add('active');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeModal(id) {
+    document.getElementById(id).classList.remove('active');
+    document.body.style.overflow = '';
+}
+
+function renderHistory() {
+    const list = document.getElementById('historyList');
+    
+    if (APP_STATE.history.length === 0) {
+        list.innerHTML = `
+            <div class="empty-state">
+                <i class="fas fa-inbox"></i>
+                <p>No interview history yet</p>
+            </div>
+        `;
+        return;
+    }
+
+    list.innerHTML = '';
+    APP_STATE.history.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'history-item';
+        div.innerHTML = `
+            <div class="history-icon">
+                <i class="fas fa-microphone"></i>
+            </div>
+            <div class="history-details">
+                <div class="history-title">${escapeHtml(item.jobTitle)} - ${item.type}</div>
+                <div class="history-date">${item.date} ${item.time} · ${item.duration} · ${item.answersCount}/${item.questionsCount} answered</div>
+            </div>
+            <div class="history-score">${item.score}%</div>
+        `;
+        list.appendChild(div);
+    });
+}
+
+function renderAnalytics() {
+    const history = APP_STATE.history;
+    
+    // Stats
+    document.getElementById('totalInterviews').textContent = history.length;
+    
+    const avgScore = history.length > 0 
+        ? Math.round(history.reduce((sum, h) => sum + h.score, 0) / history.length) 
+        : 0;
+    document.getElementById('avgScore').textContent = avgScore + '%';
+
+    // Calculate total practice time (approximate from durations)
+    let totalMinutes = 0;
+    history.forEach(h => {
+        const parts = h.duration?.split(':') || ['0', '0'];
+        totalMinutes += parseInt(parts[0]) + parseInt(parts[1]) / 60;
+    });
+    document.getElementById('practiceTime').textContent = 
+        totalMinutes < 60 ? Math.round(totalMinutes) + ' min' : (totalMinutes / 60).toFixed(1) + ' hrs';
+
+    // Improvement
+    if (history.length >= 2) {
+        const recent = history.slice(0, Math.min(3, history.length));
+        const older = history.slice(-Math.min(3, history.length));
+        const recentAvg = recent.reduce((s, h) => s + h.score, 0) / recent.length;
+        const olderAvg = older.reduce((s, h) => s + h.score, 0) / older.length;
+        const improvement = Math.round(recentAvg - olderAvg);
+        document.getElementById('improvement').textContent = (improvement >= 0 ? '+' : '') + improvement + '%';
+        document.getElementById('improvement').className = 'analytics-number ' + (improvement >= 0 ? 'text-success' : '');
+    }
+
+    // Chart
+    const chartContainer = document.getElementById('analyticsChart');
+    chartContainer.innerHTML = '';
+
+    const recentHistory = history.slice(0, 7).reverse();
+    if (recentHistory.length === 0) {
+        chartContainer.innerHTML = '<div class="empty-state"><i class="fas fa-chart-bar"></i><p>Complete interviews to see charts</p></div>';
+        return;
+    }
+
+    recentHistory.forEach((h, index) => {
+        const bar = document.createElement('div');
+        bar.className = 'chart-bar';
+        bar.style.height = '0px';
+        bar.innerHTML = `
+            <span class="chart-bar-value">${h.score}%</span>
+            <span class="chart-bar-label">#${index + 1}</span>
+        `;
+        chartContainer.appendChild(bar);
+
+        setTimeout(() => {
+            bar.style.height = (h.score / 100) * 160 + 'px';
+        }, 100 + index * 100);
+    });
+}
+
+// ==========================================
+// GEMINI API CALL
+// ==========================================
+async function callGeminiAPI(prompt) {
+    // Now primarily used as fallback only
+    // Main calls go through backend
+    try {
+        const formData = new FormData();
+        formData.append('question', prompt);
+        formData.append('answer', '');
+
+        const response = await fetch(`${API_BASE_URL}/feedback`, {
+            method: 'POST',
+            body: formData
+        });
+        const result = await response.json();
+        return result.feedback || result.hint || 'I understand.';
+    } catch (err) {
+        return simulateAIResponse(prompt);
+    }
+}
+
+// Demo/Fallback AI response
+function simulateAIResponse(prompt) {
+    return new Promise(resolve => {
+        setTimeout(() => {
+            if (prompt.includes('Parse this resume')) {
+                resolve(JSON.stringify({
+                    name: "Demo Candidate",
+                    email: "demo@example.com",
+                    phone: "+91 9876543210",
+                    skills: ["JavaScript", "React", "Node.js", "Python", "SQL", "Git", "AWS", "Docker"],
+                    experience: "3+ years in full-stack web development",
+                    experienceYears: "3 years",
+                    education: "B.Tech in Computer Science",
+                    projects: "E-commerce platform, Chat application, Portfolio website",
+                    projectsList: ["E-commerce Platform", "Real-time Chat App", "Task Manager"],
+                    summary: "Full-stack developer with 3 years of experience building scalable web applications",
+                    strengths: ["Problem Solving", "Clean Code", "Team Collaboration"],
+                    targetRoles: ["Full Stack Developer", "Software Engineer"]
+                }));
+            } else if (prompt.includes('Generate') && prompt.includes('interview questions')) {
+                const config = APP_STATE.interviewConfig;
+                const skills = APP_STATE.resumeData?.skills || ['JavaScript'];
+                resolve(JSON.stringify([
+                    {
+                        question: `Tell me about yourself and your journey as a ${config.jobTitle || 'developer'}.`,
+                        type: "behavioral",
+                        difficulty: "easy",
+                        expectedTopics: ["background", "motivation", "career goals"],
+                        followUpHints: ["What motivated you to choose this field?"]
+                    },
+                    {
+                        question: `Walk me through the most challenging project you've worked on. What was your role and what problems did you face?`,
+                        type: "behavioral",
+                        difficulty: "medium",
+                        expectedTopics: ["project management", "problem solving", "teamwork"],
+                        followUpHints: ["How did you handle the biggest blocker?"]
+                    },
+                    {
+                        question: `Explain the difference between ${skills[0] || 'synchronous'} and ${skills[1] || 'asynchronous'} programming. Give a real-world example.`,
+                        type: "technical",
+                        difficulty: "medium",
+                        expectedTopics: ["core concepts", "practical application"],
+                        followUpHints: ["How do you handle errors in async code?"]
+                    },
+                    {
+                        question: `How do you handle a situation where your code works in development but fails in production?`,
+                        type: "situational",
+                        difficulty: "medium",
+                        expectedTopics: ["debugging", "logging", "monitoring"],
+                        followUpHints: ["What tools do you use for debugging?"]
+                    },
+                    {
+                        question: `Design a URL shortener system like bit.ly. Walk me through the architecture.`,
+                        type: "system_design",
+                        difficulty: "hard",
+                        expectedTopics: ["database design", "caching", "scalability", "hashing"],
+                        followUpHints: ["How would you handle millions of requests?"]
+                    },
+                    {
+                        question: `What's your approach to writing clean, maintainable code? Give me an example from your experience.`,
+                        type: "behavioral",
+                        difficulty: "medium",
+                        expectedTopics: ["coding standards", "refactoring", "code review"],
+                        followUpHints: ["How do you handle technical debt?"]
+                    },
+                    {
+                        question: `Explain the concept of RESTful APIs. How do you design a good API?`,
+                        type: "technical",
+                        difficulty: "medium",
+                        expectedTopics: ["REST principles", "HTTP methods", "status codes", "versioning"],
+                        followUpHints: ["REST vs GraphQL - when to use which?"]
+                    },
+                    {
+                        question: `Tell me about a time you disagreed with a teammate. How did you handle it?`,
+                        type: "behavioral",
+                        difficulty: "medium",
+                        expectedTopics: ["conflict resolution", "communication", "compromise"],
+                        followUpHints: ["What did you learn from that experience?"]
+                    }
+                ]));
+            } else if (prompt.includes('follow-up question')) {
+                const followUps = [
+                    "Can you elaborate more on the technical challenges you faced? What specific approach did you take to solve them?",
+                    "That's interesting. How would you handle the same situation differently if you had to do it again?",
+                    "What metrics did you use to measure the success of that approach?",
+                    "How did this experience shape your approach to similar problems in the future?",
+                    "Can you walk me through the implementation details? What technology choices did you make and why?",
+                    "What trade-offs did you consider when making that decision?",
+                    "How would you scale this solution to handle 10x the current load?",
+                    "What were the biggest lessons learned from this experience?"
+                ];
+                resolve(followUps[Math.floor(Math.random() * followUps.length)]);
+            } else if (prompt.includes('hint')) {
+                resolve("• Focus on specific examples from your experience\n• Use the STAR method (Situation, Task, Action, Result)\n• Mention metrics and measurable outcomes where possible");
+            } else if (prompt.includes('Evaluate this') || prompt.includes('interview evaluator')) {
+                const answers = APP_STATE.interview.answers;
+                const answeredCount = answers.filter(a => a.answer !== '[SKIPPED]').length;
+                const totalCount = Math.max(answers.length, 1);
+                const baseScore = Math.round(55 + (answeredCount / totalCount) * 30 + Math.random() * 15);
+
+                resolve(JSON.stringify({
+                    overallScore: Math.min(baseScore, 95),
+                    communication: Math.min(baseScore + Math.round(Math.random() * 10 - 3), 100),
+                    technical: Math.min(baseScore + Math.round(Math.random() * 10 - 5), 100),
+                    problemSolving: Math.min(baseScore + Math.round(Math.random() * 10 - 3), 100),
+                    confidence: Math.min(baseScore + Math.round(Math.random() * 10 - 2), 100),
+                    message: baseScore >= 75 ? "Excellent Performance! 🎉" : baseScore >= 60 ? "Good Effort! Keep Practicing 💪" : "Room for Improvement 📈",
+                    description: baseScore >= 75 
+                        ? "You demonstrated strong knowledge and excellent communication skills. Your answers showed depth and practical understanding."
+                        : baseScore >= 60
+                        ? "You showed good foundational knowledge. With more practice on technical depth and structured answers, you can improve significantly."
+                        : "You have a good base to build upon. Focus on practicing structured responses and deepening your technical knowledge.",
+                    badges: [
+                        { label: "Interview Completed", type: "silver", icon: "fas fa-medal" },
+                        ...(baseScore >= 80 ? [{ label: "Top Performer", type: "gold", icon: "fas fa-trophy" }] : []),
+                        ...(answeredCount === totalCount ? [{ label: "All Answered", type: "bronze", icon: "fas fa-check-double" }] : []),
+                        ...(baseScore >= 70 ? [{ label: "Strong Communicator", type: "silver", icon: "fas fa-comments" }] : [])
+                    ],
+                    questionReviews: answers.map((a, i) => {
+                        const isSkipped = a.answer === '[SKIPPED]';
+                        const answerLength = a.answer.length;
+                        let score = isSkipped ? 0 : Math.min(Math.round(40 + (answerLength / 500) * 40 + Math.random() * 20), 100);
+                        let rating = score >= 70 ? 'good' : score >= 40 ? 'average' : 'poor';
+                        
+                        const feedbacks = {
+                            good: [
+                                "Great answer! You provided specific examples and showed deep understanding.",
+                                "Well-structured response with clear reasoning. Good use of examples.",
+                                "Excellent! You covered the key points and demonstrated practical knowledge.",
+                                "Strong answer that shows both theoretical understanding and practical experience."
+                            ],
+                            average: [
+                                "Decent answer, but could benefit from more specific examples and deeper technical details.",
+                                "You touched on the right points but try to elaborate more with real-world scenarios.",
+                                "Good start, but consider using the STAR method for better structure.",
+                                "You have the right idea. Adding metrics and specific outcomes would strengthen this answer."
+                            ],
+                            poor: [
+                                "This answer needs more depth. Try to provide concrete examples from your experience.",
+                                "Consider preparing more structured responses. Research common patterns for this type of question.",
+                                "This was skipped or too brief. Practice articulating your thoughts clearly.",
+                                "Needs improvement. Focus on providing specific, measurable examples."
+                            ]
+                        };
+
+                        const feedbackList = feedbacks[rating];
+                        const feedback = isSkipped 
+                            ? "This question was skipped. It's important to attempt every question, even if you're unsure. A partial answer is always better than no answer."
+                            : feedbackList[Math.floor(Math.random() * feedbackList.length)];
+
+                        return {
+                            questionIndex: i,
+                            score: score,
+                            feedback: feedback,
+                            rating: rating
+                        };
+                    }),
+                    tips: [
+                        {
+                            title: "Use the STAR Method",
+                            description: "Structure your behavioral answers with Situation, Task, Action, and Result for maximum impact. This makes your answers clear and memorable.",
+                            icon: "fas fa-star"
+                        },
+                        {
+                            title: "Quantify Your Impact",
+                            description: "Use numbers and metrics wherever possible. Instead of 'improved performance', say 'reduced load time by 40%'.",
+                            icon: "fas fa-chart-line"
+                        },
+                        {
+                            title: "Practice Technical Fundamentals",
+                            description: "Brush up on core concepts like data structures, algorithms, and system design. These are frequently tested in technical interviews.",
+                            icon: "fas fa-laptop-code"
+                        },
+                        {
+                            title: "Ask Clarifying Questions",
+                            description: "Don't hesitate to ask for clarification. It shows thoughtfulness and ensures you answer the right question.",
+                            icon: "fas fa-question-circle"
+                        },
+                        {
+                            title: "Show Enthusiasm",
+                            description: "Express genuine interest in the role and company. Enthusiasm is contagious and leaves a lasting impression.",
+                            icon: "fas fa-fire"
+                        }
+                    ]
+                }));
+            } else if (prompt.includes('interview coach') || prompt.includes('constructive hint')) {
+                const tips = [
+                    "💡 Good answer! Try to add a specific metric or outcome to make it more impactful.",
+                    "🎯 Nice approach! Consider mentioning the trade-offs you considered.",
+                    "✨ Solid response! Adding a brief example from your experience would strengthen it.",
+                    "🔍 Good thinking! Try to be more specific about the implementation details.",
+                    "💪 Great start! Don't forget to mention the impact of your work."
+                ];
+                resolve(tips[Math.floor(Math.random() * tips.length)]);
+            } else {
+                resolve("I understand. Let me help you with that.");
+            }
+        }, 500 + Math.random() * 1000);
+    });
+}
+
+// ==========================================
+// UTILITY FUNCTIONS
+// ==========================================
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function showThinking(text) {
+    const overlay = document.getElementById('thinkingOverlay');
+    document.getElementById('thinkingText').textContent = text || 'AI is thinking...';
+    overlay.classList.remove('hidden');
+}
+
+function hideThinking() {
+    document.getElementById('thinkingOverlay').classList.add('hidden');
+}
+
+function showToast(message, type = 'success') {
+    const container = document.getElementById('toastContainer');
+
+    const icons = {
+        success: 'fas fa-check-circle',
+        error: 'fas fa-exclamation-circle',
+        warning: 'fas fa-exclamation-triangle',
+        info: 'fas fa-info-circle'
+    };
+
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.innerHTML = `
+        <i class="toast-icon ${icons[type] || icons.info}"></i>
+        <span class="toast-message">${message}</span>
+        <button class="toast-close" onclick="this.parentElement.remove()">
+            <i class="fas fa-times"></i>
+        </button>
+    `;
+
+    container.appendChild(toast);
+
+    // Auto remove after 4 seconds
+    setTimeout(() => {
+        if (toast.parentElement) {
+            toast.style.animation = 'toastOut 0.3s ease forwards';
+            setTimeout(() => toast.remove(), 300);
+        }
+    }, 4000);
+}
+
+function initTooltips() {
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+        // Ctrl + Enter to send
+        if (e.ctrlKey && e.key === 'Enter') {
+            const input = document.getElementById('answerInput');
+            if (document.activeElement === input && APP_STATE.interview.isActive) {
+                submitAnswer();
+            }
+        }
+
+        // Ctrl + M for mic
+        if (e.ctrlKey && e.key === 'm') {
+            e.preventDefault();
+            if (APP_STATE.interview.isActive) {
+                toggleVoiceInput();
+            }
+        }
+    });
+}
+
+// ==========================================
+// SERVICE WORKER REGISTRATION (PWA Support)
+// ==========================================
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        // Optional: Register service worker for offline support
+        // navigator.serviceWorker.register('/sw.js');
+    });
+}
+
+// ==========================================
+// HANDLE PAGE VISIBILITY (pause/resume)
+// ==========================================
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        // Pause speech
+        if ('speechSynthesis' in window) {
+            speechSynthesis.pause();
+        }
+    } else {
+        if ('speechSynthesis' in window) {
+            speechSynthesis.resume();
+        }
+    }
+});
+
+// ==========================================
+// PREVENT ACCIDENTAL NAVIGATION
+// ==========================================
+window.addEventListener('beforeunload', (e) => {
+    if (APP_STATE.interview.isActive) {
+        e.preventDefault();
+        e.returnValue = 'You have an active interview. Are you sure you want to leave?';
+    }
+});
+
+// ==========================================
+// LOAD VOICES (for TTS)
+// ==========================================
+if ('speechSynthesis' in window) {
+    speechSynthesis.onvoiceschanged = () => {
+        // Voices loaded
+    };
+}
+
+                    {
+                        question: `Explain the concept of RESTful APIs. How do you design a good API?`,
+                        type: "technical",
+                        difficulty: "medium",
+                        expectedTopics: ["REST principles", "HTTP methods", "status codes", "versioning"],
+                        followUpHints: ["REST vs GraphQL - when to use which?"]
+                    },
+                    {
+                        question: `Tell me about a time you disagreed with a teammate. How did you handle it?`,
+                        type: "behavioral",
+                        difficulty: "medium",
+                        expectedTopics: ["conflict resolution", "communication", "compromise"],
+                        followUpHints: ["What did you learn from that experience?"]
+                    }
+                ]));
+            } else if (prompt.includes('follow-up question')) {
+                const followUps = [
+                    "Can you elaborate more on the technical challenges you faced? What specific approach did you take to solve them?",
+                    "That's interesting. How would you handle the same situation differently if you had to do it again?",
+                    "What metrics did you use to measure the success of that approach?",
+                    "How did this experience shape your approach to similar problems in the future?",
+                    "Can you walk me through the implementation details? What technology choices did you make and why?",
+                    "What trade-offs did you consider when making that decision?",
+                    "How would you scale this solution to handle 10x the current load?",
+                    "What were the biggest lessons learned from this experience?"
+                ];
+                resolve(followUps[Math.floor(Math.random() * followUps.length)]);
+            } else if (prompt.includes('hint')) {
+                resolve("• Focus on specific examples from your experience\n• Use the STAR method (Situation, Task, Action, Result)\n• Mention metrics and measurable outcomes where possible");
+            } else if (prompt.includes('Evaluate this') || prompt.includes('interview evaluator')) {
+                resolve(JSON.stringify({
+                    overallScore: 75,
+                    communication: 78,
+                    technical: 72,
+                    problemSolving: 76,
+                    confidence: 74,
+                    message: "Good Performance!",
+                    description: "You demonstrated solid knowledge and communication skills.",
+                    badges: [],
+                    questionReviews: [],
+                    tips: []
+                }));
+            } else if (prompt.includes('interview coach')) {
+                const tips = [
+                    "💡 Good answer! Try to add a specific metric or outcome to make it more impactful.",
+                    "🎯 Nice approach! Consider mentioning the trade-offs you considered.",
+                    "✨ Solid response! Adding a brief example from your experience would strengthen it.",
+                    "🔍 Good thinking! Try to be more specific about the implementation details.",
+                    "💪 Great start! Don't forget to mention the impact of your work."
+                ];
+                resolve(tips[Math.floor(Math.random() * tips.length)]);
+            } else {
+                resolve("I understand. Let me help you with that.");
+            }
+        }, 500 + Math.random() * 1000);
+    });
+}
+
+console.log('🎯 AI Interview Simulator loaded successfully!');
+console.log('ℹ️ Running in demo mode. Set GEMINI_API_KEY for full AI features.');
